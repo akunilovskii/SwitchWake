@@ -1,0 +1,48 @@
+--- a/mc_mitm/source/ble/ble_hid_host.cpp
++++ b/mc_mitm/source/ble/ble_hid_host.cpp
+@@ -500,2 +500,22 @@
++        constinit bluetooth::Address g_wake_peer = {};
++        constinit bool g_have_wake_peer = false;
++
++        // Pairing order must never change the target selected at boot.
++        void LoadWakePeer() {
++            constexpr const char Path[] = "sdmc:/config/MissionControl/ble_wake_peer.bin";
++            fs::FileHandle file;
++            if (R_FAILED(fs::OpenFile(std::addressof(file), Path, fs::OpenMode_Read))) return;
++            ON_SCOPE_EXIT { fs::CloseFile(file); };
++
++            u8 data[7];
++            size_t read = 0;
++            static_assert(sizeof(g_wake_peer) == 6);
++            if (R_FAILED(fs::ReadFile(std::addressof(read), file, 0, data, sizeof(data))) || read != 6) return;
++            constexpr u8 Zero[6] = {};
++            constexpr u8 Broadcast[6] = {255, 255, 255, 255, 255, 255};
++            if (!std::memcmp(data, Zero, 6) || !std::memcmp(data, Broadcast, 6)) return;
++            std::memcpy(&g_wake_peer, data, 6);
++            g_have_wake_peer = true;
++        }
+         void LoadRememberedDevice() {
+             if (!AutoConnectEnabled() && !mitm::GetGlobalConfig()->ble.sleep_connect_wake) {
+@@ -1500,4 +1520,5 @@
+         events::Activate();
+         events::SetRadioEnabled(true);
++        LoadWakePeer();
+         LoadRememberedDevice();
+         LoadEightBitDoDevices();
+@@ -1620,14 +1641,6 @@
+             if (g_sleep_connect_prepared) {
+                 return;
+             }
+-            {
+-                std::scoped_lock lk(g_autoconnect_lock);
+-                if (g_remembered_count == 0) {
+-                    return;
+-                }
+-                g_sleep_address = g_remembered[0];
+-            }
+-            if (!IsKnownEightBitDo(g_sleep_address)) {
+-                return;
+-            }
++            if (!g_have_wake_peer) return;
++            g_sleep_address = g_wake_peer;
+             g_sleep_connect_prepared = true;
