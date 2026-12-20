@@ -1,4 +1,4 @@
-# SwitchWake 0.4.0
+# SwitchWake 0.4.1
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
@@ -13,8 +13,8 @@
 
 ## Setup
 
-1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.0** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. Alternatively, choose the SD drive in a card reader.
-2. Click **Continue**. The module checks the running Bluetooth build at boot. Use **Optional check** over FTP if you want to check it before installing.
+1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.1** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. Alternatively, choose the SD drive in a card reader.
+2. Click **Continue**. The module checks the running Bluetooth build at boot. For an optional check over FTP, open **Diagnostics** in the sidebar. Close it at any time between transfers to return to setup without reading a result.
 3. Select or enter one public BLE address. Review both addresses, confirm your backup and install. Keep the connection open until **Files verified** appears. If verification fails, check or restore the files before booting.
 4. Stop FTP, exit DBI and reboot into Atmosphère. With a reader, eject the SD safely and put it back in the powered-off console first. Leave Bluetooth enabled, the controller off and pairing closed. Wait one minute, put the console to sleep and wait for the dock light to go out. Turn the controller on in BLE mode with HOME. Test twice.
 
