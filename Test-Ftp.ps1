@@ -1,6 +1,6 @@
 param([switch]$Versioned)
 $ErrorActionPreference = 'Stop'
-$app = if ($Versioned) { 'SwitchWake-0.4.5.exe' } else { 'SwitchWake.exe' }
+$app = if ($Versioned) { 'SwitchWake-0.4.6.exe' } else { 'SwitchWake.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "build\$app"))) | Out-Null
 Add-Type -Path (Join-Path $PSScriptRoot 'FakeDbi.cs')
 $server = [FakeDbi]::new()

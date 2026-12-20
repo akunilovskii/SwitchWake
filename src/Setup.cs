@@ -183,7 +183,12 @@ public static partial class WakePatch
         if (stock == null || stock.Length == 0 || Digest(stock) == LegacyHash || read(LegacyPeer) != null)
             throw new InvalidDataException("Restore stock MissionControl first / Верни штатный MissionControl");
         var existing = read(WakeModule);
-        if (existing != null && Digest(existing) != ModuleHash && Digest(existing) != PreviousModuleHash) throw new InvalidDataException(WakeModule);
+        if (existing != null)
+        {
+            string hash = Digest(existing);
+            if (hash != ModuleHash && hash != Module045Hash && hash != PreviousModuleHash)
+                throw new InvalidDataException(WakeModule);
+        }
         if (existing == null && read(Status) != null) throw new InvalidDataException(Status);
         var previous = read(Peer);
         if (previous == null)
@@ -193,7 +198,7 @@ public static partial class WakePatch
             return;
         }
         var expected = Payload(BitConverter.ToString(previous));
-        // Only these two known modules share the same peer and IPS format.
+        // Only these known modules share the same peer and IPS format.
         if (existing != null) expected[WakeModule] = existing;
         foreach (string name in Order)
         {

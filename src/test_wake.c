@@ -10,7 +10,7 @@ typedef uint64_t u64;
 typedef enum { PscPmState_Awake, PscPmState_ReadySleep, PscPmState_ReadyShutdown } PscPmState;
 typedef enum { BtdrvBleEventType_ClientRegistration, BtdrvBleEventType_ClientConnection } BtdrvBleEventType;
 typedef struct {
-    struct { unsigned client_if; } client_registration;
+    struct { unsigned client_if, status, result; } client_registration;
     struct { unsigned client_if, status, result, conn_id; uint64_t address; } client_connection;
 } BtdrvBleEventInfo;
 
@@ -91,8 +91,10 @@ static Result pscPmModuleAcknowledge(int *pm, PscPmState state) {
 }
 static Result btdrvGetBleManagedEventInfo(BtdrvBleEventInfo *info, size_t size, BtdrvBleEventType *type) {
     memset(info, 0, size);
-    *type = op == 'L' ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
-    info->client_registration.client_if = 7;
+    *type = strchr("LR", op) ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
+    info->client_registration.client_if = op == 'R' ? 255 : 7;
+    info->client_registration.status = op == 'R' ? 0 : 1;
+    info->client_registration.result = op == 'R' ? 0x37 : 0;
     info->client_connection.client_if = 7;
     info->client_connection.address = op == 'X' ? 13 : peer;
     info->client_connection.conn_id = 123;
@@ -112,6 +114,32 @@ static Result btdrvDisconnectGattServer(u32 id) {
     assert(id == 123);
     ++closes;
     return 0;
+}
+
+typedef struct { unsigned size; unsigned char uuid[16]; } BtdrvGattAttributeUuid;
+static unsigned requests;
+static Result btdrvRegisterGattClient(const BtdrvGattAttributeUuid *uuid) {
+    assert(uuid->size == 16);
+    ++requests;
+    return 0;
+}
+static Result eventWait(int *event, u64 timeout) {
+    assert(event == &ble && *script);
+    op = *script++;
+    ticks += op == 'T' ? timeout : 1000000;
+    return op == 'T' ? 99 : 0;
+}
+static void trace_registration(bool sent, unsigned attempt, u32 result, unsigned id, unsigned status) {
+    assert(sent ? requests == attempt : requests < attempt);
+    assert(result ? id == 255 && !status : id == 7 && status == 1);
+}
+#include "registration.h"
+
+static void registration_test(const char *events, unsigned calls, bool success) {
+    requests = client = 0;
+    script = events;
+    assert(register_client() == success);
+    assert(requests == calls && !*script && client == (success ? 7 : 0));
 }
 
 #include "wake_loop.h"
@@ -137,6 +165,12 @@ int main(void) {
     assert(start_radio() && attempts == 5 && sleeps == 4);
     assert(driver_calls == 1 && event_calls == 1 && enables == 2);
     puts("Radio startup retries, timeouts and diagnostic stages passed.");
+    registration_test("LLLLRRRRLLLLTLT", 1, true);
+    registration_test("TRTTLT", 2, true);
+    registration_test("TRTTRTTRT", 3, false);
+    registration_test("TT", 1, false);
+    registration_test("TLR", 1, false);
+    puts("Registration burst, transient rejection, persistent rejection, timeout and ambiguity passed.");
     simulate("SATSACTQ", 0);
     assert(opens == 2 && cancels == 1 && closes == 1 && acks == 5);
     simulate("SXSATQ", 0);

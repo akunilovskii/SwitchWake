@@ -97,41 +97,19 @@ static void report_probe(const char *stage, Result rc, unsigned detail, unsigned
 
 #include "radio_start.h"
 
-// MissionControl forwards a second BLE event after the system has handled it.
-// Never redirect the system queue or use an ID saved from a previous boot.
-static bool register_client(void) {
-    const BtdrvGattAttributeUuid uuid = {16, {0x53,0x57,0x41,0x4b,0x45,0x2d,0x42,0x4c,
-                                             0x85,0x08,0x71,0x5b,0x61,0xab,0x78,0x13}};
-    // Do not repeat a submitted registration if its acknowledgement was lost.
-    Result rc = btdrvRegisterGattClient(&uuid);
-    if (R_FAILED(rc)) { report("registration-error", rc); return false; }
-    u64 end = now() + 5 * SECOND;
-    for (;;) {
-        u64 time = now();
-        if (time >= end) { report("registration-timeout", KERNELRESULT(TimedOut)); return false; }
-        rc = eventWait(&ble, end - time);
-        if (R_FAILED(rc)) {
-            report(R_VALUE(rc) == KERNELRESULT(TimedOut) ? "registration-timeout" : "registration-wait", rc);
-            return false;
-        }
-        BtdrvBleEventInfo info;
-        BtdrvBleEventType type;
-        rc = btdrvGetBleManagedEventInfo(&info, sizeof(info), &type);
-        if (R_FAILED(rc)) { report("registration-read", rc); return false; }
-        if (type != BtdrvBleEventType_ClientRegistration) continue;
-        if (info.client_registration.result) {
-            report("registration-rejected", info.client_registration.result);
-            return false;
-        }
-        if (info.client_registration.status != 1) continue;
-        client = info.client_registration.client_if;
-        if (client && client != 0xff) return true;
-        break;
-    }
-    report("registration-unconfirmed", 0);
-    return false;
+// Defer writes so SD latency cannot delay reading the next forwarded event.
+static char registration_log[2048];
+static size_t log_used;
+
+static void trace_registration(bool submitted, unsigned attempt, u32 result, unsigned id, unsigned status) {
+    size_t space = sizeof(registration_log) - log_used;
+    int length = snprintf(registration_log + log_used, space,
+        "%s attempt=%u result=0x%x client=%u status=%u\n",
+        submitted ? "reply" : "startup", attempt, (unsigned)result, id, status);
+    if (length > 0 && (size_t)length < space) log_used += length;
 }
 
+#include "registration.h"
 #include "wake_loop.h"
 
 int main(void) {
@@ -140,7 +118,13 @@ int main(void) {
     if (!configured()) { report("invalid-config", 0); return 0; }
     if (!compatible()) { report("unsupported-or-missing-service", 0); return 0; }
     if (!start_radio()) return 0;
-    if (!register_client()) return 0;
+    bool registered = register_client();
+    FILE *log = fopen(CONFIG "startup.log", "a");
+    if (log) {
+        fwrite(registration_log, 1, log_used, log);
+        fclose(log);
+    }
+    if (!registered) return 0;
     const u32 deps[] = {PscPmModuleId_Fs, PscPmModuleId_Bluetooth, PscPmModuleId_Btm};
     Result rc = pscmInitialize();
     if (R_FAILED(rc)) { report("power-init", rc); return 0; }

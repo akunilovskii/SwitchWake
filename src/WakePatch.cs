@@ -9,7 +9,8 @@ public static partial class WakePatch
 {
     public const string BuildId = "532B667232B3992A0A3D007AA85E4944C4138D15";
     public const string TemplateHash = "11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6";
-    public const string ModuleHash = "eadea1f2563bba0e8131b9e35aefccf80c329495e3b610daf539005781a0d900";
+    public const string ModuleHash = "6faa7c8792186979fae62c0154086ba6c3212a114df9468b125029254b762ee3";
+    const string Module045Hash = "eadea1f2563bba0e8131b9e35aefccf80c329495e3b610daf539005781a0d900";
     const string PreviousModuleHash = "5d0d9117aa7cfb35d735c17af2b78bc635d99ebcfb894e1abd96d12344b5d43c";
     const string LegacyHash = "dfed0414ec5483b7eeb05587e67ba76784f3ba7c7c07bb6245e518d94bd35671";
     const string Patches = "atmosphere/exefs_patches/";
