@@ -1,4 +1,4 @@
-# SwitchWake 0.4.4
+# SwitchWake 0.4.5
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
@@ -13,12 +13,12 @@
 
 ## Setup
 
-1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.4** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. After a successful connection, the wizard saves only the IP and port in `SwitchWake.ftp.txt` beside the executable. It fills in the address on startup without connecting automatically. Alternatively, choose the SD drive in a card reader.
+1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.5** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. After a successful connection, the wizard saves only the IP and port in `SwitchWake.ftp.txt` beside the executable. It fills in the address on startup without connecting automatically. Alternatively, choose the SD drive in a card reader.
 2. Click **Continue**. The module checks the running Bluetooth build at boot. For an optional check over FTP, open **Diagnostics** in the sidebar. Close it at any time between transfers to return to setup without reading a result.
 3. Choose an address saved on the SD card. If the list is empty, click **How to find the address**. On Android, [nRF Connect for Mobile](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-mobile) scans for nearby Bluetooth Low Energy devices. Tap Scan, turn on the controller in Bluetooth mode and enter its public address. A stable address alone cannot confirm its type. Review both addresses, confirm your backup and install. Keep the connection open until **Files verified** appears. If verification fails, check or restore the files before booting.
-4. Stop FTP, exit DBI and reboot into Atmosphère. With a reader, eject the SD safely and put it back in the powered-off console first. Leave Bluetooth enabled, the controller off and pairing closed. Wait one minute, put the console to sleep and wait for the dock light to go out. Turn the controller on in BLE mode with HOME. Test twice.
+4. Stop FTP, exit DBI and reboot into Atmosphère. With a reader, eject the SD safely and put it back in the powered-off console first. Leave Bluetooth enabled, the controller off and pairing closed. Wait three minutes, put the console to sleep and wait for the dock light to go out. Turn the controller on in BLE mode with HOME. Test twice.
 
-File verification does not confirm hardware wake. Reconnect to view the last recorded status from `sdmc:/config/SwitchWake/status.txt`, which may be from a previous boot. A status of `ready` confirms registration only. If the radio is busy, registration fails or the running build cannot be verified, the module skips wake setup. Keep your address and SD files private when reporting errors.
+File verification does not confirm hardware wake. Reconnect to view the last recorded status from `sdmc:/config/SwitchWake/status.txt`, which may be from a previous boot. A status of `ready` confirms registration only. Startup begins after 30 seconds. The module retries radio initialization every five seconds for up to two minutes. See `sdmc:/config/SwitchWake/startup.log` for each attempt, IPC result and Bluetooth state or busy connection count. A submitted GATT registration is never repeated on timeout. Keep your address and SD files private when reporting errors.
 
 ## Saved addresses
 

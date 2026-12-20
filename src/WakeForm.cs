@@ -116,7 +116,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.4";
+        Text = "SwitchWake 0.4.5";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -368,16 +368,16 @@ public sealed class WakeForm : Form
         else
         {
             title.Text = T("Files verified", "Файлы проверены");
-            body.Text = T("Safely eject the card and start Atmosphère. Wait one minute. Turn off the controller and close the pairing screen before putting the Switch to sleep.",
-                "Безопасно извлеки карту и запусти Atmosphère. Подожди минуту. Выключи геймпад, закрой экран сопряжения и переведи Switch в сон.");
+            body.Text = T("Safely eject the card and start Atmosphère. Wait three minutes. Turn off the controller and close the pairing screen before putting the Switch to sleep.",
+                "Безопасно извлеки карту и запусти Atmosphère. Подожди три минуты. Выключи геймпад, закрой экран сопряжения и переведи Switch в сон.");
             caption.Text = T("Wake the console", "Разбуди консоль");
             detail.Text = T("Wait until the dock light goes out. Turn on the controller in BLE mode with HOME.",
                 "Дождись, когда погаснет индикатор дока. Включи геймпад в режиме BLE кнопкой HOME.");
             action.Text = T("Verify card again", "Проверить SD ещё раз");
             if (remote != null)
             {
-                body.Text = T("Stop FTP, close DBI and reboot into Atmosphère. Wait one minute. Turn off the controller, close the pairing screen and put the Switch to sleep.",
-                    "Останови FTP, закрой DBI и перезагрузи Switch в Atmosphère. Подожди минуту. Выключи геймпад, закрой экран сопряжения и переведи консоль в сон.");
+                body.Text = T("Stop FTP, close DBI and reboot into Atmosphère. Wait three minutes. Turn off the controller, close the pairing screen and put the Switch to sleep.",
+                    "Останови FTP, закрой DBI и перезагрузи Switch в Atmosphère. Подожди три минуты. Выключи геймпад, закрой экран сопряжения и переведи консоль в сон.");
                 action.Text = T("Verify via FTP again", "Ещё раз проверить по FTP");
             }
             next.Text = T("Finish", "Готово");

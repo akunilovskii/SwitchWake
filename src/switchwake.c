@@ -87,32 +87,43 @@ static bool compatible(void) {
 
 static u64 now(void) { return armTicksToNs(armGetSystemTick()); }
 
-static bool idle_radio(void) {
-    BtmState state;
-    BtdrvBleConnectionInfo connections[4];
-    u8 count = 0;
-    return R_SUCCEEDED(btmGetState(&state)) && state == BtmState_Working &&
-        R_SUCCEEDED(btmBleGetConnectionState(connections, 4, &count)) && !count;
+static void report_probe(const char *stage, Result rc, unsigned detail, unsigned attempt) {
+    report(stage, rc);
+    FILE *file = fopen(CONFIG "startup.log", attempt == 1 ? "w" : "a");
+    if (!file) return;
+    fprintf(file, "attempt=%u stage=%s result=0x%x detail=%u\n", attempt, stage, (unsigned)rc, detail);
+    fclose(file);
 }
+
+#include "radio_start.h"
 
 // MissionControl forwards a second BLE event after the system has handled it.
 // Never redirect the system queue or use an ID saved from a previous boot.
 static bool register_client(void) {
     const BtdrvGattAttributeUuid uuid = {16, {0x53,0x57,0x41,0x4b,0x45,0x2d,0x42,0x4c,
                                              0x85,0x08,0x71,0x5b,0x61,0xab,0x78,0x13}};
-    Result rc = btdrvInitializeBle(&ble);
-    if (R_SUCCEEDED(rc)) rc = btdrvEnableBle();
-    if (R_SUCCEEDED(rc)) rc = btdrvRegisterGattClient(&uuid);
+    // Do not repeat a submitted registration if its acknowledgement was lost.
+    Result rc = btdrvRegisterGattClient(&uuid);
     if (R_FAILED(rc)) { report("registration-error", rc); return false; }
     u64 end = now() + 5 * SECOND;
     for (;;) {
         u64 time = now();
-        if (time >= end || R_FAILED(eventWait(&ble, end - time))) break;
+        if (time >= end) { report("registration-timeout", KERNELRESULT(TimedOut)); return false; }
+        rc = eventWait(&ble, end - time);
+        if (R_FAILED(rc)) {
+            report(R_VALUE(rc) == KERNELRESULT(TimedOut) ? "registration-timeout" : "registration-wait", rc);
+            return false;
+        }
         BtdrvBleEventInfo info;
         BtdrvBleEventType type;
-        if (R_FAILED(btdrvGetBleManagedEventInfo(&info, sizeof(info), &type))) break;
+        rc = btdrvGetBleManagedEventInfo(&info, sizeof(info), &type);
+        if (R_FAILED(rc)) { report("registration-read", rc); return false; }
         if (type != BtdrvBleEventType_ClientRegistration) continue;
-        if (info.client_registration.result || info.client_registration.status != 1) break;
+        if (info.client_registration.result) {
+            report("registration-rejected", info.client_registration.result);
+            return false;
+        }
+        if (info.client_registration.status != 1) continue;
         client = info.client_registration.client_if;
         if (client && client != 0xff) return true;
         break;
@@ -128,13 +139,12 @@ int main(void) {
     svcSleepThread(30 * SECOND);
     if (!configured()) { report("invalid-config", 0); return 0; }
     if (!compatible()) { report("unsupported-or-missing-service", 0); return 0; }
-    if (R_FAILED(btmInitialize()) || !idle_radio() || R_FAILED(btdrvInitialize())) {
-        report("radio-unavailable", 0); return 0;
-    }
+    if (!start_radio()) return 0;
     if (!register_client()) return 0;
     const u32 deps[] = {PscPmModuleId_Fs, PscPmModuleId_Bluetooth, PscPmModuleId_Btm};
     Result rc = pscmInitialize();
-    if (R_SUCCEEDED(rc)) rc = pscmGetPmModule(&power, (PscPmModuleId)0x5357, deps, 3, true);
+    if (R_FAILED(rc)) { report("power-init", rc); return 0; }
+    rc = pscmGetPmModule(&power, (PscPmModuleId)0x5357, deps, 3, true);
     if (R_SUCCEEDED(rc)) {
         report("ready", 0);
         run();

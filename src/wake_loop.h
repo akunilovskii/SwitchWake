@@ -35,14 +35,15 @@ static Result release_request(void) {
 
 static void run(void) {
     Result last = 0;
-    bool attempted = false;
+    bool attempted = false, skipped = false;
     for (;;) {
         int index;
         u64 time = now();
         if (cleanup && time >= cleanup) {
             Result rc = release_request();
             attempted = false;
-            report(!client ? "client-lost" : R_FAILED(rc) ? "release-error" :
+            if (skipped && client) report(radio_stage, radio_result);
+            else report(!client ? "client-lost" : R_FAILED(rc) ? "release-error" :
                    R_FAILED(last) ? "arm-error" : "awake", R_FAILED(rc) ? rc : last);
             continue;
         }
@@ -58,12 +59,13 @@ static void run(void) {
         if (state == PscPmState_ReadySleep) {
             cleanup = 0;
             attempted = pending;
-            if (client && !pending && idle_radio()) {
+            skipped = client && !pending && !idle_radio(false);
+            if (client && !pending && !skipped) {
                 attempted = true;
                 last = btdrvConnectGattServer(client, peer, false, 0);
                 pending = R_SUCCEEDED(last);
             }
-        } else if (state == PscPmState_Awake && (attempted || !client)) {
+        } else if (state == PscPmState_Awake && (attempted || skipped || !client)) {
             cleanup = now() + 4 * SECOND;
         }
         if (R_FAILED(pscPmModuleAcknowledge(&power, state)) || state == PscPmState_ReadyShutdown) break;

@@ -32,7 +32,39 @@ static char op;
 static Result failure;
 
 static u64 now(void) { return ticks; }
-static bool idle_radio(void) { return op != 'B'; }
+typedef uint8_t u8;
+typedef int BtdrvBleConnectionInfo;
+typedef enum { BtmState_RadioOff = 1, BtmState_Initialized = 6, BtmState_Working = 7 } BtmState;
+static int ble;
+static unsigned attempts, driver_calls, event_calls, sleeps, enables;
+static bool always_off, radio_on;
+static Result btmInitialize(void) { return attempts == 0 ? 0x111 : 0; }
+static Result btmGetState(BtmState *state) {
+    *state = always_off ? BtmState_RadioOff : attempts == 1 ? BtmState_Initialized : BtmState_Working;
+    return 0;
+}
+static Result btmsysInitialize(void) { return 0; }
+static Result btmsysGetRadioOnOff(bool *on) { *on = radio_on; return 0; }
+static Result btmBleGetConnectionState(BtdrvBleConnectionInfo *info, u8 count, u8 *used) {
+    assert(info && count == 4);
+    *used = op == 'B' || attempts == 2;
+    return 0;
+}
+static Result btdrvInitialize(void) { ++driver_calls; return 0; }
+static Result btdrvInitializeBle(int *event) { assert(event == &ble); ++event_calls; return 0; }
+static Result btdrvEnableBle(void) { return ++enables == 1 ? 0x222 : 0; }
+static void svcSleepThread(u64 ns) { assert(ns == 5 * SECOND); ++sleeps; }
+static void report_probe(const char *stage, Result rc, unsigned detail, unsigned attempt) {
+    assert(++attempts == attempt);
+    if (attempt == 1) assert(!strcmp(stage, "btm-init") && rc == 0x111);
+    else if (always_off) assert(!strcmp(stage, "radio-state") && detail == 1);
+    else if (attempt == 2) assert(!strcmp(stage, "radio-off") && detail == 6);
+    else if (attempt == 3) assert(!strcmp(stage, "ble-busy") && detail == 1);
+    else if (attempt == 4) assert(!strcmp(stage, "ble-enable") && rc == 0x222);
+    else assert(!strcmp(stage, "radio-ready") && !rc);
+}
+#include "radio_start.h"
+
 static void report(const char *stage, Result rc) { (void)rc; status = stage; }
 static Result advance(int *index, u64 timeout) {
     op = *script++;
@@ -98,14 +130,21 @@ static void simulate(const char *events, Result rc) {
 }
 
 int main(void) {
+    always_off = true;
+    assert(!start_radio() && attempts == 25 && sleeps == 24 && !driver_calls);
+    always_off = false;
+    attempts = sleeps = 0;
+    assert(start_radio() && attempts == 5 && sleeps == 4);
+    assert(driver_calls == 1 && event_calls == 1 && enables == 2);
+    puts("Radio startup retries, timeouts and diagnostic stages passed.");
     simulate("SATSACTQ", 0);
     assert(opens == 2 && cancels == 1 && closes == 1 && acks == 5);
     simulate("SXSATQ", 0);
     assert(opens == 1 && cancels == 1 && !closes);
     simulate("SLATQ", 0);
     assert(!client && !cancels && !closes && !strcmp(status, "client-lost"));
-    simulate("BAQ", 0);
-    assert(!opens && acks == 3);
+    simulate("BATQ", 0);
+    assert(!opens && acks == 3 && !strcmp(status, "ble-busy"));
     simulate("SATQ", 5);
     assert(!pending && !strcmp(status, "arm-error"));
     puts("Sleep, resume, wrong peer, client loss, busy radio and failure tests passed.");

@@ -27,7 +27,8 @@
     "pm:dmnt",
     "ldr:dmnt",
     "btdrv",
-    "btm"
+    "btm",
+    "btm:sys"
   ],
   "service_host": [],
   "kernel_capabilities": [
