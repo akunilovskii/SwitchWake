@@ -9,7 +9,7 @@ public static partial class WakePatch
 {
     public sealed class FtpInfo
     {
-        public string Endpoint, Build, ModuleDigest;
+        public string Endpoint, Build, ModuleDigest, LastBoot;
         public bool Companion23, InstallCompanion;
         public string[] Addresses = new string[0];
     }
@@ -19,6 +19,7 @@ public static partial class WakePatch
         const string flag = "atmosphere/contents/010000000000bd00/flags/boot2.flag";
         if (!ftp.Exists(Module) || !ftp.Exists(flag)) throw new IOException("MissionControl / boot2.flag");
         var info = new FtpInfo { Endpoint = endpoint, ModuleDigest = Digest(ftp.Read(Module)) };
+        info.LastBoot = ftp.Exists(WakeModule) ? LastStatus(ftp.Optional(Status)) : "";
         var report = ftp.Optional(Report);
         info.Build = report == null ? "" : Encoding.ASCII.GetString(report).ToUpperInvariant();
         if (report != null && !Regex.IsMatch(info.Build, @"\A[0-9A-F]{64}\z")) throw new InvalidDataException(Report);
@@ -29,7 +30,7 @@ public static partial class WakePatch
                 try { ReadRanges(stock); info.Companion23 = true; }
                 catch (InvalidDataException) { }
         }
-        if (!Supported(info.Build)) return info;
+        if (!Allowed(info.Build)) return info;
         string dir = Patches.TrimEnd('/');
         if (ftp.Exists(dir))
             foreach (string folder in ftp.List(dir))
@@ -93,13 +94,11 @@ public static partial class WakePatch
         using (var ftp = new DbiFtp(endpoint))
         {
             var info = Inspect(ftp, endpoint);
-            if (!Supported(info.Build) || info.InstallCompanion || info.ModuleDigest != ModuleHash)
+            if (!Allowed(info.Build) || info.InstallCompanion)
                 throw new InvalidDataException("MissionControl / Bluetooth");
-            var peer = Parse(address);
-            if (!ftp.Read(Peer).SequenceEqual(peer)) throw new InvalidDataException(Peer);
-            if (!ftp.Read(Patch).SequenceEqual(Encode(Resource("template", TemplateHash), peer)))
-                throw new InvalidDataException(Patch);
-            CheckOptions(new UTF8Encoding(false, true).GetString(ftp.Read(Settings)).TrimStart('\uFEFF').Split('\n'), Settings);
+            CheckOwnership(ftp.Optional);
+            foreach (var file in Payload(address))
+                if (!Same(ftp.Read(file.Key), file.Value)) throw new InvalidDataException(file.Key);
         }
     }
 
@@ -109,14 +108,9 @@ public static partial class WakePatch
     }
     public static string InstallFtp(FtpInfo expected, string address)
     {
-        if (!Supported(expected.Build)) throw new InvalidDataException(Report);
-        var peer = Parse(address);
-        var files = new Dictionary<string, byte[]> {
-            { Peer, peer }, { Patch, Encode(Resource("template", TemplateHash), peer) },
-            { Settings, null }, { Module, Resource("module", ModuleHash) }
-        };
-        if (expected.InstallCompanion) files.Add(Companion, Resource("companion", BundledHash));
-        var order = new[] { Companion, Peer, Patch, Settings, Module }.Where(files.ContainsKey).ToArray();
+        if (!Allowed(expected.Build)) throw new InvalidDataException(Report);
+        if (expected.InstallCompanion) throw new InvalidDataException(Companion);
+        var files = Payload(address);
         var originals = new Dictionary<string, byte[]>();
         var started = new Stack<string>();
         string backup = "SwitchWake-backups/" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
@@ -125,23 +119,23 @@ public static partial class WakePatch
             using (var ftp = new DbiFtp(expected.Endpoint))
             {
                 Recheck(ftp, expected);
-                foreach (string name in order)
+                CheckOwnership(ftp.Optional);
+                foreach (string name in Order)
                 {
                     if (ftp.Exists(name + ".sw-old")) throw new IOException(name + ".sw-old");
                     originals[name] = ftp.Optional(name);
                 }
-                if (originals[Module] == null || Digest(originals[Module]) != expected.ModuleDigest)
-                    throw new IOException(Module);
-                files[Settings] = Configure(originals[Settings] ?? new byte[0]);
-                var changes = order.Where(n => !Same(originals[n], files[n])).ToArray();
+                var changes = Order.Where(n => !Same(originals[n], files[n])).ToArray();
                 if (changes.Length == 0) return "";
                 if (ftp.Exists(backup)) throw new IOException(backup);
-                foreach (string name in order)
+                ftp.Create(backup + "/manifest.txt", Manifest(originals));
+                foreach (string name in Order)
                     if (originals[name] != null) ftp.Create(backup + "/" + name, originals[name]);
                 foreach (string name in changes) Stage(ftp, name + ".sw-new", files[name]);
 
                 ftp.Refresh();
                 Recheck(ftp, expected);
+                CheckOwnership(ftp.Optional);
                 foreach (string name in changes)
                 {
                     if (!Same(originals[name], ftp.Optional(name))) throw new IOException(name);

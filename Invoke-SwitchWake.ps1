@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Card,
     [ValidateSet('Inspect','ExportCheck','Install','Verify')][string]$Action = 'Inspect',
     [string]$Address,
-    [string]$Application,
-    [switch]$InstallCompanion
+    [string]$Application
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +12,7 @@ $root = (Get-Item -LiteralPath $Card).FullName
 $exe = (Get-Item -LiteralPath $Application).FullName
 if ('WakePatch' -as [type]) { throw 'Run each action in a fresh Windows PowerShell process.' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)) | Out-Null
-if (!([WakePatch].GetMethod('NeedsCompanion'))) { throw 'Use the SwitchWake 0.2.1 wizard or a compatible source build.' }
+if (!([WakePatch].GetMethod('Allowed'))) { throw 'Use the SwitchWake 0.4.0 wizard or a compatible source build.' }
 [WakePatch]::CheckCard($root)
 if ($Action -eq 'ExportCheck') {
     [WakePatch]::ExportCheck($root)
@@ -23,7 +22,7 @@ if ($Action -eq 'ExportCheck') {
 $id = [WakePatch]::ReadBuild($root)
 $supported = [WakePatch]::Supported($id)
 $needsCompanion = $null
-if ($supported) {
+if ([WakePatch]::Allowed($id)) {
     [WakePatch]::CheckInstallTarget($root)
     $needsCompanion = [WakePatch]::NeedsCompanion($root)
 }
@@ -34,16 +33,13 @@ if ($Action -eq 'Inspect') {
         if ((Get-Item -LiteralPath $list).Length -gt 24) { throw 'Invalid saved address list' }
         $count = [WakePatch]::Remembered([IO.File]::ReadAllBytes($list)).Length
     }
-    [pscustomobject]@{ Card=$root; BluetoothBuild=$id; Supported=$supported; NeedsCompanion=$needsCompanion; SavedAddresses=$count } | ConvertTo-Json
+    [pscustomobject]@{ Card=$root; BluetoothBuild=$id; Supported=$supported; CheckAtBoot=(!$id); LastStatus=[WakePatch]::CardStatus($root); NeedsCompanion=$needsCompanion; SavedAddresses=$count } | ConvertTo-Json
     return
 }
-if (!$supported) { throw 'Missing or unsupported Bluetooth report. No installation attempted.' }
+if (![WakePatch]::Allowed($id) -or $needsCompanion) { throw 'Unsupported build or incompatible stock patch.' }
 if (!$Address) { throw 'Specify the selected public BLE address.' }
 if ($Action -eq 'Install') {
-    if ($needsCompanion -ne $InstallCompanion.IsPresent) {
-        throw 'Review the companion patch decision with Inspect before installing.'
-    }
-    $backup = [WakePatch]::Install($root, $Address, $InstallCompanion.IsPresent)
+    $backup = [WakePatch]::Install($root, $Address, $false)
     Write-Output "Backup: $backup"
 }
 [WakePatch]::Verify($root, $Address)

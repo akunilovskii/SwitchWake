@@ -3,7 +3,7 @@ param([string]$Companion, [switch]$Check23, [switch]$CheckLegacy, [switch]$Versi
 $ErrorActionPreference = 'Stop'
 if (!$Companion) { $Companion = Join-Path $PSScriptRoot 'build\companion.ips' }
 $application = Join-Path $PSScriptRoot 'build\SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.3.0.exe' }
+if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.4.0.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($Companion)) -ne [WakePatch]::BundledHash) { throw 'Wrong reference patch' }
 $root = Join-Path $PSScriptRoot ('build\card-test-' + [guid]::NewGuid().ToString('N'))
@@ -25,6 +25,7 @@ if ($Check23) {
     if (![WakePatch]::HasCompanion23($root)) { throw 'Missing 23.x IPS' }
     if ([WakePatch]::Supported([WakePatch]::ReadBuild($root))) { throw 'Detected active build from files alone' }
 }
+$initialConfig = (Get-FileHash -LiteralPath "$config\missioncontrol.ini").Hash
 $address = 'A81932445678'
 [WakePatch]::ExportCheck($root)
 [WakePatch]::ExportCheck($root)
@@ -45,8 +46,9 @@ Copy-Item -LiteralPath $Companion -Destination $file
 [IO.File]::WriteAllText($report, [WakePatch]::BuildId.PadRight(64,'0'))
 if ([WakePatch]::NeedsCompanion($root)) { throw 'Unexpected replacement' }
 $backup = [WakePatch]::Install($root, $address, $false)
-if ([IO.File]::ReadAllText("$backup\atmosphere\contents\010000000000bd00\exefs.nsp") -ne 'original') { throw 'Bad backup' }
-if (![IO.File]::ReadAllText("$config\missioncontrol.ini").Contains('setting=42')) { throw 'Lost setting' }
+if (!(Test-Path -LiteralPath "$backup\manifest.txt")) { throw 'Missing manifest' }
+if ([IO.File]::ReadAllText("$module\exefs.nsp") -ne 'original' -or (Get-FileHash -LiteralPath "$config\missioncontrol.ini").Hash -ne $initialConfig) { throw 'Changed MissionControl' }
+if (!(Test-Path -LiteralPath "$root\atmosphere\contents\4200000000005357\flags\boot2.flag")) { throw 'Missing boot flag' }
 [WakePatch]::Verify($root, $address)
 try { [WakePatch]::Verify($root,'A81932445679'); throw 'Wrong peer accepted' } catch [IO.InvalidDataException] {}
 if ($CheckLegacy) {
@@ -57,9 +59,9 @@ if ($CheckLegacy) {
     if ([WakePatch]::Digest($old) -ne $hash) { throw 'Unexpected test input' }
     [IO.File]::WriteAllBytes($file, $old)
     if (![WakePatch]::NeedsCompanion($root)) { throw 'Legacy overlap missed' }
-    try { [WakePatch]::Install($root,$address,$false); throw 'Silent replacement' } catch [IO.IOException] {}
-    $saved = [WakePatch]::Install($root,$address,$true)
-    if ([WakePatch]::Digest([IO.File]::ReadAllBytes($file.Replace($root,$saved))) -ne $hash) { throw 'Legacy backup differs' }
-    if ([WakePatch]::Digest([IO.File]::ReadAllBytes($file)) -ne [WakePatch]::BundledHash) { throw 'Wrong replacement' }
+    foreach ($force in @($true,$false)) {
+        try { [WakePatch]::Install($root,$address,$force); throw 'Silent replacement' } catch [IO.InvalidDataException] {}
+    }
+    if ([WakePatch]::Digest([IO.File]::ReadAllBytes($file)) -ne $hash) { throw 'Stock patch changed' }
 }
 Write-Output 'Card checks, compatibility gates, backup, installation and verification passed.'

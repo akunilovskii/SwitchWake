@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 public static partial class WakePatch
 {
     public const string Bluetooth23 = "064521C83399E09105D9A190688BF8B8C2C7F17C";
     public const string BundledHash = "f89c62b5a1998048e3b1df4ccc918e4a82670393b753f0bbad2796257bd3a570";
-    const string Settings = "config/MissionControl/missioncontrol.ini";
     const string CheckFile = "switch/SwitchWakeCheck.nro";
     const string Report = "switch/SwitchWake.build";
     const string CheckHash = "1acab467c40b4eb8eea0c9a9ada88b2a059d098b01e235e51845c905845c9f65";
@@ -103,7 +103,7 @@ public static partial class WakePatch
     public static void CheckInstallTarget(string root)
     {
         CheckCard(root);
-        if (!Supported(ReadBuild(root))) throw new InvalidDataException(Report);
+        if (!Allowed(ReadBuild(root))) throw new InvalidDataException(Report);
         string companion = Path.GetFullPath(Path.Combine(root, Companion));
         if (!Directory.Exists(Path.Combine(root, Patches))) return;
         foreach (string directory in Directory.GetDirectories(Path.GetFullPath(Path.Combine(root, Patches))))
@@ -122,73 +122,93 @@ public static partial class WakePatch
         ProcessFile(root, CheckFile, data, File.Exists(Path.Combine(root, CheckFile)));
     }
 
-    public static byte[] Configure(byte[] original)
+    // With no optional checker report, the module validates the active build at boot.
+    public static bool Allowed(string id) { return id == "" || Supported(id); }
+
+    static readonly string[] Order = { Peer, Patch, Fingerprint, WakeModule, Boot };
+
+    static Dictionary<string, byte[]> Payload(string address)
     {
-        // Refuse ambiguous files and non-UTF8 input rather than corrupt unrelated options.
-        string text = new UTF8Encoding(false, true).GetString(original);
-        string bom = text.StartsWith("\uFEFF", StringComparison.Ordinal) ? "\uFEFF" : "";
-        string nl = text.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = text.Substring(bom.Length).TrimEnd('\r', '\n').Replace("\r\n", "\n").Split('\n').ToList();
-        int start = -1, end = lines.Count;
-        for (int i = 0; i < lines.Count; i++)
+        var peer = Parse(address);
+        var patch = Encode(Resource("template", TemplateHash), peer);
+        using (var hash = SHA256.Create())
+            return new Dictionary<string, byte[]> {
+                { Peer, peer }, { Patch, patch },
+                { Fingerprint, hash.ComputeHash(patch.Concat(peer).ToArray()) },
+                { WakeModule, Resource("module", ModuleHash) }, { Boot, new byte[0] }
+            };
+    }
+
+    public static string LastStatus(byte[] bytes)
+    {
+        if (bytes == null || bytes.Length > 80) return "";
+        string value = Encoding.ASCII.GetString(bytes).Trim();
+        return Regex.IsMatch(value, @"\A[a-z-]+ 0x[0-9a-f]+\z") ? value : "";
+    }
+
+    public static string CardStatus(string root)
+    {
+        string path = Path.Combine(root, Status);
+        return File.Exists(Path.Combine(root, WakeModule)) && File.Exists(path) && new FileInfo(path).Length <= 80
+            ? LastStatus(File.ReadAllBytes(path)) : "";
+    }
+
+    static void CheckOwnership(Func<string, byte[]> read)
+    {
+        var stock = read(Module);
+        if (stock == null || stock.Length == 0 || Digest(stock) == LegacyHash || read(LegacyPeer) != null)
+            throw new InvalidDataException("Restore stock MissionControl first / Верни штатный MissionControl");
+        var existing = read(WakeModule);
+        if (existing != null && Digest(existing) != ModuleHash) throw new InvalidDataException(WakeModule);
+        if (existing == null && read(Status) != null) throw new InvalidDataException(Status);
+        var previous = read(Peer);
+        if (previous == null)
         {
-            string line = lines[i].Split(';', '#')[0].Trim();
-            if (line.Equals("[ble]", StringComparison.OrdinalIgnoreCase))
-            {
-                if (start >= 0) throw new InvalidDataException("Duplicate [ble]");
-                start = i;
-            }
-            else if (start >= 0 && line.StartsWith("[") && end == lines.Count) end = i;
+            foreach (string name in Order)
+                if (read(name) != null) throw new InvalidDataException(name);
+            return;
         }
-        if (start < 0)
+        var expected = Payload(BitConverter.ToString(previous));
+        foreach (string name in Order)
         {
-            lines.Add("[ble]");
-            end = lines.Count;
+            var bytes = read(name);
+            if (bytes == null || !bytes.SequenceEqual(expected[name])) throw new InvalidDataException(name);
         }
-        else
-        {
-            for (int i = end - 1; i > start; --i)
-                if (Regex.IsMatch(lines[i], @"^\s*(enable|sleep_connect_wake|auto_connect)\s*=", RegexOptions.IgnoreCase))
-                {
-                    lines.RemoveAt(i);
-                    end--;
-                }
-        }
-        lines.InsertRange(end, new[] {"enable=true", "sleep_connect_wake=true", "auto_connect=false"});
-        return Encoding.UTF8.GetBytes(bom + string.Join(nl, lines).TrimEnd('\r', '\n') + nl);
+    }
+
+    static byte[] Manifest(Dictionary<string, byte[]> originals)
+    {
+        return Encoding.UTF8.GetBytes(string.Join("\n", Order.Select(n =>
+            (originals[n] == null ? "new " : "saved ") + n)) + "\n");
     }
 
     public static string Install(string root, string address, bool installCompanion)
     {
         CheckInstallTarget(root);
-        var peer = Parse(address);
-        var files = new Dictionary<string, byte[]> {
-            { Peer, peer }, { Patch, Encode(Resource("template", TemplateHash), peer) },
-            { Settings, null }, { Module, Resource("module", ModuleHash) }
-        };
-        if (NeedsCompanion(root) != installCompanion) throw new IOException(Path.Combine(root, Companion));
-        if (installCompanion) files.Add(Companion, Resource("companion", BundledHash));
+        if (NeedsCompanion(root) || installCompanion) throw new InvalidDataException(Companion);
+        Func<string, byte[]> read = n => File.Exists(Path.Combine(root, n)) ? File.ReadAllBytes(Path.Combine(root, n)) : null;
+        CheckOwnership(read);
+        var files = Payload(address);
+        var originals = Order.ToDictionary(n => n, read);
+        var changes = Order.Where(n => originals[n] == null || !originals[n].SequenceEqual(files[n])).ToArray();
+        if (changes.Length == 0) return "";
         string backup = Path.Combine(root, "SwitchWake-backups", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-        var originals = new Dictionary<string, byte[]>();
-        foreach (var name in files.Keys)
-        {
-            string path = Path.Combine(root, name);
-            if (!File.Exists(path)) continue;
-            byte[] bytes = File.ReadAllBytes(path);
-            originals.Add(name, bytes);
-        }
-        files[Settings] = Configure(originals.ContainsKey(Settings) ? originals[Settings] : new byte[0]);
-        foreach (var item in originals) ProcessFile(backup, item.Key, item.Value, false);
+        ProcessFile(backup, "manifest.txt", Manifest(originals), false);
+        foreach (var name in Order)
+            if (originals[name] != null) ProcessFile(backup, name, originals[name], false);
         try
         {
-            // Activate the new module last. Keep non-conflicting companion files intact.
-            foreach (var name in new[] { Companion, Peer, Patch, Settings, Module })
+            foreach (var name in changes)
             {
-                if (!files.ContainsKey(name)) continue;
                 string path = Path.Combine(root, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllBytes(path, files[name]);
-                ProcessFile(root, name, files[name], true);
+                if (originals[name] == null) ProcessFile(root, name, files[name], false);
+                else
+                {
+                    ProcessFile(root, name, originals[name], true);
+                    File.WriteAllBytes(path, files[name]);
+                    ProcessFile(root, name, files[name], true);
+                }
             }
             Verify(root, address);
         }
@@ -200,11 +220,8 @@ public static partial class WakePatch
     public static void Verify(string root, string address)
     {
         CheckInstallTarget(root);
-        if (NeedsCompanion(root)) throw new InvalidDataException(Path.Combine(root, Companion));
-        CheckConfig(root);
-        var peer = Parse(address);
-        ProcessFile(root, Peer, peer, true);
-        ProcessFile(root, Patch, Encode(Resource("template", TemplateHash), peer), true);
-        ProcessFile(root, Module, Resource("module", ModuleHash), true);
+        if (NeedsCompanion(root)) throw new InvalidDataException(Companion);
+        CheckOwnership(n => File.Exists(Path.Combine(root, n)) ? File.ReadAllBytes(Path.Combine(root, n)) : null);
+        foreach (var file in Payload(address)) ProcessFile(root, file.Key, file.Value, true);
     }
 }

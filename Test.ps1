@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'build'
 $application = Join-Path $output 'SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.3.0.exe' }
+if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.4.0.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
 foreach ($invalid in @('', '00:00:00:00:00:00', 'FFFFFFFFFFFF', '11:22-33:44:55:66', '0011223344', '00AA11BB22GG')) {
     try {
@@ -36,9 +36,4 @@ $encoded = [WakePatch]::Encode($template, [WakePatch]::Parse('A81932445678'))
 if ([WakePatch]::Digest($encoded) -ne '5ec5fe720d4c50488680f860e31a30a985648aba1641e15b53a7b3959d2397cc') { throw 'Unexpected IPS' }
 Write-Output 'Address validation, import, resources and IPS passed.'
 
-$ini = [Text.Encoding]::UTF8.GetBytes("[ble]" + [Environment]::NewLine + "enable=false" + [Environment]::NewLine + "log=true")
-$once = [WakePatch]::Configure($ini)
-$twice = [WakePatch]::Configure($once)
-if ([WakePatch]::Digest($once) -ne [WakePatch]::Digest($twice)) { throw 'Configuration drift' }
-if (![Text.Encoding]::UTF8.GetString($once).Contains('log=true')) { throw 'Lost BLE option' }
 if (![WakePatch]::Supported([WakePatch]::BuildId.PadRight(64,'0')) -or [WakePatch]::Supported('F'.PadRight(64,'0'))) { throw 'Bad build check' }

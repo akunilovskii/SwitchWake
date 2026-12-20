@@ -4,11 +4,10 @@ param([switch]$RebuildModule, [switch]$Versioned)
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'src'
 $output = Join-Path $PSScriptRoot 'build'
-$checkout = Join-Path $output 'MissionControl'
-$module = Join-Path $output 'mc-wake-buildid.nsp'
+$module = Join-Path $output 'switchwake.nsp'
 $template = Join-Path $output 'wake.template'
 $application = Join-Path $output 'SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.3.0.exe' }
+if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.4.0.exe' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $core = Join-Path $src 'WakePatch.cs'
 $form = Join-Path $src 'WakeForm.cs'
@@ -21,18 +20,10 @@ Add-Type -Path @($core, $setup)
 Add-Type -Path $art -ReferencedAssemblies System.Drawing
 [IO.Directory]::CreateDirectory($output) | Out-Null
 if ($RebuildModule -or !(Test-Path -LiteralPath $module)) {
-    if (!(Test-Path -LiteralPath $checkout)) {
-        git clone --no-checkout https://github.com/Steklorez/MissionControl.git $checkout
-        if ($LASTEXITCODE) { throw 'MissionControl clone failed' }
-        git -C $checkout checkout --detach 152dd872986a048cc9fc2c7eb03ca34a897958e6
-        if ($LASTEXITCODE) { throw 'MissionControl checkout failed' }
-    }
-    git -C $checkout submodule update --init -- lib/Atmosphere-libs lib/libnx
-    if ($LASTEXITCODE) { throw 'Submodule checkout failed' }
-    $encoded = docker run --rm --network none --read-only --tmpfs /work:exec --tmpfs /vol:exec --tmpfs /tmp:exec --mount "type=bind,source=$checkout,target=/inputs,readonly" --mount "type=bind,source=$src,target=/src,readonly" $image bash /src/build-module.sh
+    $encoded = docker run --rm --network none --read-only --tmpfs /tmp:exec --mount "type=bind,source=$src,target=/src,readonly" $image bash /src/build-module.sh
     if ($LASTEXITCODE) { throw 'Module build failed' }
     $bytes = [Convert]::FromBase64String($encoded)
-    if ([WakePatch]::Digest($bytes) -ne [WakePatch]::ModuleHash) { throw 'Unrecognized MissionControl build' }
+    if ([WakePatch]::Digest($bytes) -ne [WakePatch]::ModuleHash) { throw 'Unrecognized SwitchWake build' }
     [IO.File]::WriteAllBytes($module, $bytes)
 }
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($module)) -ne [WakePatch]::ModuleHash) { throw 'Unknown module' }
@@ -56,6 +47,6 @@ if (!(Test-Path -LiteralPath $companion)) {
 }
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($companion)) -ne [WakePatch]::BundledHash) { throw 'Bad bundled patch' }
 [Artwork]::WriteIcon($icon)
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/resource:$companion,companion" "/win32icon:$icon" $core $form $art $setup (Join-Path $src 'DbiFtp.cs') (Join-Path $src 'FtpSetup.cs')
+& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/win32icon:$icon" $core $form $art $setup (Join-Path $src 'DbiFtp.cs') (Join-Path $src 'FtpSetup.cs')
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Get-FileHash -LiteralPath $application

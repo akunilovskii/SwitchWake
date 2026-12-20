@@ -28,7 +28,7 @@ public sealed class WakeForm : Form
     readonly Bitmap logo = Artwork.Logo(96);
     bool russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
     int step;
-    string root = "", build = "", backup = "";
+    string root = "", build = "", backup = "", lastBoot = "";
     bool companion23, installCompanion;
     bool checkedCard, exported, installed;
 
@@ -114,7 +114,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake";
+        Text = "SwitchWake 0.4.0";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -154,7 +154,7 @@ public sealed class WakeForm : Form
         action.Click += delegate { TryAction(Secondary); };
         Place(card, confirm, 25, 108, 448, 48);
         confirm.ForeColor = Ink;
-        confirm.CheckedChanged += delegate { if (step == 2) EnableNext(confirm.Checked); };
+        confirm.CheckedChanged += delegate { if (step == 2) EnableNext(confirm.Checked && !installCompanion); };
         TextBlock(this, status, 290, 407, 580, 77, 10, Muted, false);
         status.AccessibleRole = AccessibleRole.StatusBar;
         status.AutoEllipsis = true;
@@ -272,14 +272,14 @@ public sealed class WakeForm : Form
         back.Visible = step > 0 && !installed;
         action.Visible = step != 2;
         if (!rescan.Visible && action.Width != rescan.Width) normalActionWidth = action.Width;
-        bool canRescan = step == 0 && remote != null && build.Length != 0;
+        bool canRescan = step == 0 && remote != null && !exported;
         rescan.Visible = canRescan;
-        rescan.Text = T("Send checker again", "Повторить проверку");
+        rescan.Text = T("Optional check", "Проверить сборку");
         action.Width = canRescan ? rescan.Width : normalActionWidth;
         address.Visible = step == 1;
         endpoint.Visible = step == 0 && !checkedCard;
         detail.Visible = step != 1 && (step != 0 || checkedCard);
-        confirm.Visible = step == 2;
+        confirm.Visible = step == 2 && !installCompanion;
         stepLabel.Text = T("STEP " + (step+1) + " OF 4", "ШАГ " + (step+1) + " ИЗ 4");
         next.Text = T("Continue", "Продолжить");
         EnableNext(true);
@@ -290,7 +290,7 @@ public sealed class WakeForm : Form
             body.Text = T("On the same Wi-Fi network, open DBI on your Switch and start the FTP server. Enter the address below. You can also use a card reader.",
                 "Подключи ПК и Switch к одной сети. В DBI на консоли запусти FTP-сервер и введи его адрес ниже. Можно также выбрать карту в картридере.");
             caption.Text = endpoint.AccessibleName = T("DBI address, e.g. 192.168.1.20:5000", "Адрес из DBI, например 192.168.1.20:5000");
-            detail.Text = root;
+            detail.Text = root + (lastBoot.Length == 0 ? "" : T("\nLast module status  ", "\nСтатус модуля  ") + lastBoot);
             action.Text = T("Select SD card instead", "Выбрать SD-карту");
             if (checkedCard)
             {
@@ -303,22 +303,15 @@ public sealed class WakeForm : Form
                 Message(T("Use a trusted network. FTP is unencrypted. Connecting checks MissionControl without writing files.",
                     "Используй домашнюю сеть. FTP передаёт данные без шифрования. При подключении мастер только проверит MissionControl и файлы на карте."), false);
             }
-            else if (build.Length == 0 && remote != null)
+            else if (exported && build.Length == 0)
             {
-                next.Text = exported ? T("Read result", "Прочитать результат") : T("Send checker", "Отправить проверку");
-                Message(exported ? T("Stop FTP, close DBI and run SwitchWake Check in Homebrew Menu. Then restart FTP in DBI and click Read result.",
-                    "Останови FTP, закрой DBI и запусти SwitchWake Check в Homebrew Menu. Затем снова включи FTP в DBI и нажми «Прочитать результат».")
-                    : T("Send SwitchWake Check to the console to identify its Bluetooth build. Keep DBI open.",
-                    "Отправь SwitchWake Check на консоль, чтобы определить сборку Bluetooth. Пока идёт передача, оставь DBI открытым."), false);
+                next.Text = T("Read result", "Прочитать результат");
+                Message(T("Close DBI and run SwitchWake Check in Homebrew Menu. Then restart FTP and click Read result.",
+                    "Закрой DBI и запусти SwitchWake Check в Homebrew Menu. Затем снова включи FTP в DBI и нажми «Прочитать результат»."), false);
             }
             else if (build.Length == 0)
-            {
-                next.Text = exported ? T("Read result", "Прочитать результат") : T("Save checker to SD", "Записать проверку на SD");
-                Message(exported ? T("Safely eject the card. Run SwitchWake Check from Homebrew Menu. Turn off the Switch, reconnect the card here and read the result.",
-                    "Извлеки карту безопасно. На Switch открой Homebrew Menu и запусти SwitchWake Check. Выключи консоль, верни карту в ПК и нажми «Прочитать результат».")
-                    : T("First, save SwitchWake Check to your card. It reads the active Bluetooth build on the Switch. MissionControl stays unchanged.",
-                    "Сначала запиши на карту SwitchWake Check. Он определит сборку Bluetooth на консоли. Файлы MissionControl останутся без изменений."), false);
-            }
+                Message(T("Continue without a checker. SwitchWake checks Bluetooth at boot. Only the 20.1.0 Bluetooth build is supported.",
+                    "Можно продолжить без утилиты. SwitchWake проверит Bluetooth при загрузке. Поддерживается только сборка Bluetooth от 20.1.0."), false);
             else if (WakePatch.IsBluetooth23(build))
             {
                 caption.Text = T("Bluetooth detected", "Сборка Bluetooth определена");
@@ -339,24 +332,24 @@ public sealed class WakeForm : Form
             body.Text = T("Select a saved controller or enter its public Bluetooth LE address. A USB receiver alone cannot wake the Switch.",
                 "Выбери сохранённый геймпад из списка или введи его публичный BLE-адрес. USB-приёмник сам по себе консоль не разбудит.");
             caption.Text = address.AccessibleName = T("Public BLE address", "Публичный BLE-адрес");
-            action.Text = T("Import from another file", "Загрузить из другого файла");
+            action.Text = T("Import from file", "Загрузить из файла");
             CheckAddress();
         }
         else if (step == 2)
         {
             title.Text = T("Install SwitchWake", "Установи SwitchWake");
-            body.Text = T("The app will back up the affected files, replace the MissionControl module, add a wake patch and update BLE settings. Automatic BLE reconnection for play will be disabled.",
-                "Программа сохранит копии файлов, заменит модуль MissionControl, добавит патч и настроит BLE. Автоподключение по BLE для игры отключится.");
+            body.Text = T("Experimental. Installs a separate SwitchWake module and a Bluetooth wake patch. MissionControl and its settings stay intact.",
+                "Экспериментальная версия. Мастер добавит отдельный модуль SwitchWake и патч Bluetooth. MissionControl и его настройки не изменятся.");
             caption.Text = BitConverter.ToString(WakePatch.Parse(address.Text)).Replace('-', ':');
             detail.Text = T("Destination  ", "Карта  ") + root + "\n" + T("Backup  ", "Копии  ") + "SwitchWake-backups";
             confirm.Text = T("I backed up my SD card and can restore it.", "Я сохранил копию SD и смогу её восстановить.");
             next.Text = remote != null ? T("Install via FTP", "Установить по FTP") : T("Install on SD", "Установить на SD");
             Message(installCompanion
-                ? T("The Bluetooth patch is missing or conflicts with SwitchWake. Setup will back up the existing file, if present, and install the bundled patch.",
-                    "Патч Bluetooth отсутствует или конфликтует со SwitchWake. Мастер сохранит прежний файл, если он есть, и установит совместимый патч.")
+                ? T("Stock Bluetooth patch missing or conflicting. Installation blocked. Check MissionControl.",
+                    "Штатный патч Bluetooth отсутствует или конфликтует со SwitchWake. Установка заблокирована. Проверь MissionControl.")
                 : remote != null ? T("Leave DBI open until verification finishes.", "Оставь FTP-сервер DBI включённым до конца проверки.")
                 : T("Keep the card connected until verification finishes.", "Не извлекай карту до завершения проверки."), false);
-            EnableNext(confirm.Checked);
+            EnableNext(confirm.Checked && !installCompanion);
         }
         else
         {
@@ -369,7 +362,7 @@ public sealed class WakeForm : Form
             action.Text = T("Verify card again", "Проверить SD ещё раз");
             if (remote != null)
             {
-                body.Text = T("Stop FTP, close DBI and reboot into Atmosphère. Wait a minute. Turn off the controller, close the pairing screen and put the Switch to sleep.",
+                body.Text = T("Stop FTP, close DBI and reboot into Atmosphère. Wait one minute. Turn off the controller, close the pairing screen and put the Switch to sleep.",
                     "Останови FTP, закрой DBI и перезагрузи Switch в Atmosphère. Подожди минуту. Выключи геймпад, закрой экран сопряжения и переведи консоль в сон.");
                 action.Text = T("Verify via FTP again", "Ещё раз проверить по FTP");
             }
@@ -384,10 +377,11 @@ public sealed class WakeForm : Form
         checkedCard = false;
         build = "";
         WakePatch.CheckCard(path);
+        lastBoot = WakePatch.CardStatus(path);
         root = path;
         build = WakePatch.ReadBuild(path);
         companion23 = WakePatch.IsBluetooth23(build) && WakePatch.HasCompanion23(path);
-        if (WakePatch.Supported(build)) WakePatch.CheckInstallTarget(path);
+        if (WakePatch.Allowed(build)) WakePatch.CheckInstallTarget(path);
         checkedCard = true;
         RenderStep();
     }
@@ -409,6 +403,7 @@ public sealed class WakeForm : Form
         if (host.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) host = host.Substring(6).TrimEnd('/');
         remote = await Task.Run(() => WakePatch.InspectFtp(host));
         root = "FTP " + host;
+        lastBoot = remote.LastBoot;
         build = remote.Build;
         companion23 = remote.Companion23;
         checkedCard = true;
@@ -464,19 +459,12 @@ public sealed class WakeForm : Form
         if (step == 0)
         {
             if (!checkedCard) { await ConnectFtp(); return; }
-            if (build.Length == 0)
+            if (exported && build.Length == 0)
             {
-                if (remote != null)
-                {
-                    if (exported) await ConnectFtp();
-                    else await SendChecker();
-                    return;
-                }
-                if (!exported) { WakePatch.ExportCheck(root); exported = true; }
-                ReadCard(root);
+                await ConnectFtp();
                 return;
             }
-            if (!WakePatch.Supported(build)) return;
+            if (!WakePatch.Allowed(build)) return;
             step = 1;
             RenderStep();
             if (remote != null)

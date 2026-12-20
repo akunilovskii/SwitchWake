@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Linq;
@@ -10,12 +9,19 @@ public static partial class WakePatch
 {
     public const string BuildId = "532B667232B3992A0A3D007AA85E4944C4138D15";
     public const string TemplateHash = "11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6";
-    public const string ModuleHash = "dfed0414ec5483b7eeb05587e67ba76784f3ba7c7c07bb6245e518d94bd35671";
+    public const string ModuleHash = "5d0d9117aa7cfb35d735c17af2b78bc635d99ebcfb894e1abd96d12344b5d43c";
+    const string LegacyHash = "dfed0414ec5483b7eeb05587e67ba76784f3ba7c7c07bb6245e518d94bd35671";
     const string Patches = "atmosphere/exefs_patches/";
     const string Companion = Patches + "bluetooth_patches/" + BuildId + ".ips";
     const string Patch = Patches + "bluetooth_wake/" + BuildId + ".ips";
     const string Module = "atmosphere/contents/010000000000bd00/exefs.nsp";
-    const string Peer = "config/MissionControl/ble_wake_peer.bin";
+    const string LegacyPeer = "config/MissionControl/ble_wake_peer.bin";
+    const string Peer = "config/SwitchWake/peer.bin";
+    const string Fingerprint = "config/SwitchWake/patch.sha256";
+    const string WakeFolder = "atmosphere/contents/4200000000005357/";
+    const string WakeModule = WakeFolder + "exefs.nsp";
+    const string Boot = WakeFolder + "flags/boot2.flag";
+    const string Status = "config/SwitchWake/status.txt";
 
     public static string Digest(byte[] data)
     {
@@ -53,30 +59,6 @@ public static partial class WakePatch
         return Enumerable.Range(0, data.Length / 6)
             .Select(i => BitConverter.ToString(Parse(BitConverter.ToString(data, i * 6, 6))).Replace('-', ':'))
             .Distinct().ToArray();
-    }
-
-    static void CheckConfig(string folder)
-    {
-        string path = Path.Combine(folder, "config/MissionControl/missioncontrol.ini");
-        string flag = Path.Combine(folder, Path.GetDirectoryName(Module), "flags/boot2.flag");
-        if (!File.Exists(flag)) throw new FileNotFoundException(flag);
-        CheckOptions(File.ReadLines(path), path);
-    }
-
-    static void CheckOptions(IEnumerable<string> lines, string path)
-    {
-        bool ble = false, enabled = false, wake = false;
-        foreach (string raw in lines)
-        {
-            string line = raw.Split(';', '#')[0].Trim().ToLowerInvariant();
-            if (line.StartsWith("[")) ble = line == "[ble]";
-            if (!ble) continue;
-            string[] item = line.Split('=');
-            if (item.Length != 2) continue;
-            if (item[0].Trim() == "enable") enabled = item[1].Trim() == "true";
-            if (item[0].Trim() == "sleep_connect_wake") wake = item[1].Trim() == "true";
-        }
-        if (!enabled || !wake) throw new InvalidDataException(path + "  [ble] enable=true, sleep_connect_wake=true");
     }
 
     static void Immediate(byte[] patch, int offset, int value)
