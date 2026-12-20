@@ -5,14 +5,19 @@ $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'src'
 $output = Join-Path $PSScriptRoot 'build'
 $checkout = Join-Path $output 'MissionControl'
-$module = Join-Path $output 'mc-wake-portable.nsp'
+$module = Join-Path $output 'mc-wake-buildid.nsp'
 $template = Join-Path $output 'wake.template'
 $application = Join-Path $output 'SwitchWake.exe'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $core = Join-Path $src 'WakePatch.cs'
 $form = Join-Path $src 'WakeForm.cs'
 $image = 'devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282'
-Add-Type -Path $core
+$setup = Join-Path $src 'Setup.cs'
+$art = Join-Path $src 'Artwork.cs'
+$icon = Join-Path $output 'SwitchWake.ico'
+$check = Join-Path $output 'SwitchWakeCheck.nro'
+Add-Type -Path @($core, $setup)
+Add-Type -Path $art -ReferencedAssemblies System.Drawing
 [IO.Directory]::CreateDirectory($output) | Out-Null
 if ($RebuildModule -or !(Test-Path -LiteralPath $module)) {
     if (!(Test-Path -LiteralPath $checkout)) {
@@ -35,6 +40,12 @@ if ($LASTEXITCODE) { throw 'Assembly failed' }
 $bytes = [Convert]::FromBase64String($encoded)
 if ([WakePatch]::Digest($bytes) -ne [WakePatch]::TemplateHash) { throw 'Unexpected IPS layout' }
 [IO.File]::WriteAllBytes($template, $bytes)
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" $core $form
+$encoded = docker run --rm --network none --mount "type=bind,source=$src,target=/src,readonly" $image bash /src/build-check.sh
+if ($LASTEXITCODE) { throw 'Check build failed' }
+$bytes = [Convert]::FromBase64String($encoded)
+if ([WakePatch]::Digest($bytes) -ne '1acab467c40b4eb8eea0c9a9ada88b2a059d098b01e235e51845c905845c9f65') { throw 'Unknown checker' }
+[IO.File]::WriteAllBytes($check, $bytes)
+[Artwork]::WriteIcon($icon)
+& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/win32icon:$icon" $core $form $art $setup
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Get-FileHash -LiteralPath $application

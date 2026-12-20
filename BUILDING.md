@@ -1,6 +1,6 @@
 # Building SwitchWake
 
-The Windows executable contains a MissionControl module and a neutral IPS32 template. The app inserts the selected address into the host driver instructions and BCM4356A3 radio code. The same six bytes in display order go into the MissionControl wake file. The host requests a background connection before sleep. The radio checks a successful LE Connection Complete event, central role, public address type and all six address bytes.
+The Windows executable contains SwitchWake Check, a MissionControl module and a neutral IPS32 template. The app inserts the selected address into the host driver instructions and BCM4356A3 radio code. The same six bytes in display order go into the MissionControl wake file. The host requests a background connection before sleep. The radio checks a successful LE Connection Complete event, central role, public address type and all six address bytes.
 
 The template is specific to Bluetooth build `532B667232B3992A0A3D007AA85E4944C4138D15`. The host instruction offsets, HCD download layout, and radio handlers depend on that build. Changing the filename does not port the patch.
 
@@ -22,4 +22,10 @@ The first build downloads the pinned sources and toolchain. Compilation runs in 
 - The toolchain digest is in `Build.ps1`. The IPS layout in `src/radio/layout.txt` lists the code image, hexadecimal NSO destination before the header adjustment, hexadecimal source offset and decimal byte count. The assembler fills the address fields with zeros. Only the configured IPS belongs on the SD card.
 - The companion IPS comes from [MissionControl 0.16.2](https://github.com/ndeadly/MissionControl/releases/tag/v0.16.2). Its SHA-256 must be `f89c62b5a1998048e3b1df4ccc918e4a82670393b753f0bbad2796257bd3a570`.
 
-The smoke tests cover parsing, address import, template encoding and embedded resources. They do not test the console. For a hardware report, note the controller model and firmware, check two consecutive cycles, and confirm that a different nearby controller leaves the console asleep.
+The checker queries pm:dmnt and ldr:dmnt for Bluetooth program 010000000000000B. The module independently checks the loaded build ID before allowing wake. The saved report is a snapshot. Repeat the check after system updates and do not reuse a report from another console.
+
+The smoke tests cover parsing, address import, configuration, build selection, template encoding and embedded resources. Test-Card.ps1 accepts an absolute path to the pinned companion IPS through -Companion and creates a synthetic SD tree under build. It exercises the missing, malformed and unsupported build cases, backup, installation, readback and mismatched addresses. It never targets a real SD card. Neither test runs on console.
+
+To add a new build, compare its Bluetooth main NSO against the supported build, verify the GATT background request path and radio download, and assemble a separate layout and template with independently verified offsets. Extend both build checks and test the emitted instructions before enabling installation. The [23.x companion](https://github.com/ndeadly/MissionControl/commit/71bbe2d4e) alone does not contain the wake logic.
+
+For a hardware report, note the controller model and firmware, check two consecutive cycles, and confirm that a different nearby controller leaves the console asleep.

@@ -5,11 +5,11 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
-public static class WakePatch
+public static partial class WakePatch
 {
     public const string BuildId = "532B667232B3992A0A3D007AA85E4944C4138D15";
     public const string TemplateHash = "11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6";
-    public const string ModuleHash = "9adaad9d7d13a78d811d33e25cb9fd7f86a9337dbe7ad6dbd25d91cd49122a62";
+    public const string ModuleHash = "dfed0414ec5483b7eeb05587e67ba76784f3ba7c7c07bb6245e518d94bd35671";
     public const string CompanionHash = "f89c62b5a1998048e3b1df4ccc918e4a82670393b753f0bbad2796257bd3a570";
     const string Patches = "atmosphere/exefs_patches/";
     const string Companion = Patches + "bluetooth_patches/" + BuildId + ".ips";
@@ -118,35 +118,5 @@ public static class WakePatch
                 file.Write(data, 0, data.Length);
         }
         if (!File.ReadAllBytes(path).SequenceEqual(data)) throw new InvalidDataException(path);
-    }
-
-    public static string Process(string folder, string address, bool verify)
-    {
-        var peer = Parse(address);
-        var patch = Encode(Resource("template", TemplateHash), peer);
-        var module = Resource("module", ModuleHash);
-        if (verify)
-        {
-            CheckConfig(folder);
-            string companion = Path.GetFullPath(Path.Combine(folder, Companion));
-            if (Digest(File.ReadAllBytes(companion)) != CompanionHash)
-                throw new InvalidDataException(companion);
-            foreach (string directory in Directory.GetDirectories(Path.GetFullPath(Path.Combine(folder, Patches))))
-            {
-                string candidate = Path.Combine(directory, BuildId + ".ips");
-                if (File.Exists(candidate) && !candidate.Equals(companion, StringComparison.OrdinalIgnoreCase)
-                    && !candidate.Equals(Path.GetFullPath(Path.Combine(folder, Patch)), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException(candidate);
-            }
-        }
-        else
-        {
-            folder = Path.Combine(folder, "SwitchWake-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-            if (Directory.Exists(folder)) throw new IOException(folder);
-        }
-        ProcessFile(folder, Peer, peer, verify);
-        ProcessFile(folder, Patch, patch, verify);
-        ProcessFile(folder, Module, module, verify);
-        return folder;
     }
 }

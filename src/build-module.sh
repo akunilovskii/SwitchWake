@@ -18,6 +18,6 @@ ln -s /inputs/lib/Atmosphere-libs/.git /work/lib/Atmosphere-libs/.git
 ln -s /inputs/.git /work/.git
 trap 'tail -n 20 /tmp/build.log >&2' ERR
 make -W .git/HEAD mcmitm_version.cpp GIT_TAG=v0.14.0 GIT_HASH=152dd87 GIT_BRANCH="wake-portable" BUILD_DATE=2026-12-18 >/tmp/build.log 2>&1
-make -C /work/lib/Atmosphere-libs/libstratosphere -j3 -f libstratosphere.mk ATMOSPHERE_GIT_BRANCH= ATMOSPHERE_GIT_REVISION=-d3083af ATMOSPHERE_GIT_HASH=d3083af1827cd6ca >>/tmp/build.log 2>&1
-make -C mc_mitm -j3 ATMOSPHERE_CHECKED_LIBSTRATOSPHERE=1 ATMOSPHERE_GIT_BRANCH= ATMOSPHERE_GIT_REVISION=-152dd87-dirty ATMOSPHERE_GIT_HASH=152dd872986a048c >>/tmp/build.log 2>&1
+make -C /work/lib/Atmosphere-libs/libstratosphere -j10 -f libstratosphere.mk ATMOSPHERE_GIT_BRANCH= ATMOSPHERE_GIT_REVISION=-d3083af ATMOSPHERE_GIT_HASH=d3083af1827cd6ca >>/tmp/build.log 2>&1
+make -C mc_mitm -j10 ATMOSPHERE_CHECKED_LIBSTRATOSPHERE=1 ATMOSPHERE_GIT_BRANCH= ATMOSPHERE_GIT_REVISION=-152dd87-dirty ATMOSPHERE_GIT_HASH=152dd872986a048c >>/tmp/build.log 2>&1
 cat mc_mitm/out/nintendo_nx_arm64_armv8a/release/mc_mitm.nsp | base64 -w0
