@@ -114,7 +114,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.2";
+        Text = "SwitchWake 0.4.3";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -256,13 +256,17 @@ public sealed class WakeForm : Form
         try
         {
             WakePatch.Parse(address.Text);
-            Message(T("Check the address type in a BLE scanner. A stable address alone is not proof of a public address.",
-                "В BLE-сканере проверь тип адреса. Нужен Public. По самим цифрам определить тип нельзя."), false);
+            Message(T("Use the controller’s Public BLE address. A USB receiver alone cannot wake the Switch.",
+                "Нужен адрес геймпада с пометкой Public. Один USB-приёмник консоль не разбудит."), false);
             EnableNext(true);
         }
         catch (FormatException)
         {
-            Message(T("Example   A8:19:32:44:56:78", "Пример   A8:19:32:44:56:78"), address.Text.Length > 0);
+            Message(address.Text.Length == 0
+                ? T("Example   A8:19:32:44:56:78\nYou can also import peer.bin or ble_last_device.bin from a backup.",
+                    "Пример   A8:19:32:44:56:78\nМожно загрузить peer.bin или ble_last_device.bin из резервной копии.")
+                : T("Enter six pairs of digits or letters A–F, e.g. A8:19:32:44:56:78.",
+                    "Введи шесть пар цифр или букв A–F, например A8:19:32:44:56:78."), address.Text.Length > 0);
             EnableNext(false);
         }
     }
@@ -324,8 +328,8 @@ public sealed class WakeForm : Form
         else if (step == 1)
         {
             title.Text = T("Choose a controller", "Выбери геймпад");
-            body.Text = T("Select a saved controller or enter its public Bluetooth LE address. A USB receiver alone cannot wake the Switch.",
-                "Выбери сохранённый геймпад из списка или введи его публичный BLE-адрес. USB-приёмник сам по себе консоль не разбудит.");
+            body.Text = T("Choose an address saved on the SD card. List empty? Turn on the controller in Bluetooth mode, find it in a BLE scanner on Android and enter the address marked Public.",
+                "В списке показаны адреса, сохранённые на SD-карте. Если список пуст, включи геймпад в режиме Bluetooth, найди его в BLE-сканере на Android и введи адрес с пометкой Public.");
             caption.Text = address.AccessibleName = T("Public BLE address", "Публичный BLE-адрес");
             action.Text = T("Import from file", "Загрузить из файла");
             CheckAddress();
@@ -454,7 +458,7 @@ public sealed class WakeForm : Form
         }
         else if (step == 1)
         {
-            using (var dialog = new OpenFileDialog { Filter = "MissionControl|ble_last_device.bin|BIN|*.bin" })
+            using (var dialog = new OpenFileDialog { Filter = "SwitchWake / MissionControl|peer.bin;ble_last_device.bin|BIN|*.bin" })
                 if (dialog.ShowDialog(this) == DialogResult.OK) Import(dialog.FileName);
         }
         else
