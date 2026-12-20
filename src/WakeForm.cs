@@ -19,6 +19,7 @@ public sealed class WakeForm : Form
     readonly Label caption = new Label(), detail = new Label(), status = new Label();
     readonly Button back = new RoundedButton(), next = new RoundedButton(), action = new RoundedButton(), language = new RoundedButton();
     readonly Button diagnostics = new RoundedButton();
+    static readonly string AddressFile = Path.Combine(Path.GetDirectoryName(typeof(WakeForm).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory, "SwitchWake.ftp.txt");
     readonly TextBox endpoint = new TextBox();
     WakePatch.FtpInfo remote;
     bool busy;
@@ -113,7 +114,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.1";
+        Text = "SwitchWake 0.4.2";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -142,6 +143,7 @@ public sealed class WakeForm : Form
         TextBlock(card, detail, 24, 49, 437, 53, 10.5f, Muted, false);
         detail.AutoEllipsis = true;
         Place(card, endpoint, 25, 54, 376, 34);
+        endpoint.Text = ReadEndpoint();
         endpoint.Font = new Font("Consolas", 15);
         FormClosing += delegate(object sender, FormClosingEventArgs e) { if (busy) e.Cancel = true; };
         Place(card, address, 25, 57, 376, 34);
@@ -390,17 +392,43 @@ public sealed class WakeForm : Form
         address.DroppedDown = peers.Length > 1;
     }
 
+    static string ReadEndpoint()
+    {
+        try
+        {
+            var file = new FileInfo(AddressFile);
+            if (file.Exists && file.Length <= 128) return DbiFtp.Normalize(File.ReadAllText(AddressFile));
+        }
+        catch (ArgumentException) { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return "";
+    }
+
+    static bool RememberEndpoint(string host)
+    {
+        try
+        {
+            if (ReadEndpoint() != host) File.WriteAllText(AddressFile, host);
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     async Task ConnectFtp()
     {
-        string host = endpoint.Text.Trim();
-        if (host.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) host = host.Substring(6).TrimEnd('/');
+        string host = DbiFtp.Normalize(endpoint.Text);
         remote = await Task.Run(() => WakePatch.InspectFtp(host));
+        endpoint.Text = host;
+        bool saved = RememberEndpoint(host);
         root = "FTP " + host;
         lastBoot = remote.LastBoot;
         build = remote.Build;
         companion23 = remote.Companion23;
         checkedCard = true;
         RenderStep();
+        if (!saved) status.Text += T(" Could not save the address beside the app.", " Не удалось сохранить адрес рядом с программой.");
     }
 
     async Task Secondary()

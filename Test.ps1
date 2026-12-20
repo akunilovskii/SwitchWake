@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'build'
 $application = Join-Path $output 'SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.4.1.exe' }
+if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.4.2.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
 foreach ($invalid in @('', '00:00:00:00:00:00', 'FFFFFFFFFFFF', '11:22-33:44:55:66', '0011223344', '00AA11BB22GG')) {
     try {

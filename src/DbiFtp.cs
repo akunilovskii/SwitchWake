@@ -16,18 +16,34 @@ internal sealed class DbiFtp : IDisposable
     readonly StreamWriter writer;
     readonly Dictionary<string, HashSet<string>> listings = new Dictionary<string, HashSet<string>>();
 
-    internal DbiFtp(string endpoint)
+    static IPAddress ParseEndpoint(string endpoint, out int port)
     {
         string[] parts = endpoint.Split(':');
-        int port;
+        IPAddress host;
         if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out host) ||
             host.AddressFamily != AddressFamily.InterNetwork || host.ToString() != parts[0] ||
-            !int.TryParse(parts[1], out port) || port < 1 || port > 65535)
+            !int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) || port < 1 || port > 65535)
             throw new ArgumentException("IPv4:port");
         var ip = host.GetAddressBytes();
         if (!(ip[0] == 10 || ip[0] == 127 || (ip[0] == 192 && ip[1] == 168) ||
             (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] == 169 && ip[1] == 254)))
             throw new ArgumentException("LAN IPv4");
+        return host;
+    }
+
+    internal static string Normalize(string endpoint)
+    {
+        string value = endpoint.Trim();
+        if (value.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) value = value.Substring(6).TrimEnd('/');
+        int port;
+        var address = ParseEndpoint(value, out port);
+        return new IPEndPoint(address, port).ToString();
+    }
+
+    internal DbiFtp(string endpoint)
+    {
+        int port;
+        host = ParseEndpoint(endpoint, out port);
         control = Connect(port);
         try
         {

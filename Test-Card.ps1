@@ -3,7 +3,7 @@ param([string]$Companion, [switch]$Check23, [switch]$CheckLegacy, [switch]$Versi
 $ErrorActionPreference = 'Stop'
 if (!$Companion) { $Companion = Join-Path $PSScriptRoot 'build\companion.ips' }
 $application = Join-Path $PSScriptRoot 'build\SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.4.1.exe' }
+if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.4.2.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($Companion)) -ne [WakePatch]::BundledHash) { throw 'Wrong reference patch' }
 $root = Join-Path $PSScriptRoot ('build\card-test-' + [guid]::NewGuid().ToString('N'))
