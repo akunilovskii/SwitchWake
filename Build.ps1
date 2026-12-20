@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$RebuildModule)
+param([switch]$RebuildModule, [switch]$Versioned)
 
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'src'
@@ -8,6 +8,7 @@ $checkout = Join-Path $output 'MissionControl'
 $module = Join-Path $output 'mc-wake-buildid.nsp'
 $template = Join-Path $output 'wake.template'
 $application = Join-Path $output 'SwitchWake.exe'
+if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.2.1.exe' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $core = Join-Path $src 'WakePatch.cs'
 $form = Join-Path $src 'WakeForm.cs'
@@ -45,7 +46,16 @@ if ($LASTEXITCODE) { throw 'Check build failed' }
 $bytes = [Convert]::FromBase64String($encoded)
 if ([WakePatch]::Digest($bytes) -ne '1acab467c40b4eb8eea0c9a9ada88b2a059d098b01e235e51845c905845c9f65') { throw 'Unknown checker' }
 [IO.File]::WriteAllBytes($check, $bytes)
+$companion = Join-Path $output 'companion.ips'
+if (!(Test-Path -LiteralPath $companion)) {
+    $url = 'https://raw.githubusercontent.com/ndeadly/MissionControl/ae377e662e4801b4c363a3fd696f23f7958c8ff1/exefs_patches/bluetooth_patches/532B667232B3992A0A3D007AA85E4944C4138D15.ips'
+    $client = New-Object Net.WebClient
+    try { $data = $client.DownloadData($url) } finally { $client.Dispose() }
+    if ([WakePatch]::Digest($data) -ne [WakePatch]::BundledHash) { throw 'Wrong bundled patch' }
+    [IO.File]::WriteAllBytes($companion, $data)
+}
+if ([WakePatch]::Digest([IO.File]::ReadAllBytes($companion)) -ne [WakePatch]::BundledHash) { throw 'Bad bundled patch' }
 [Artwork]::WriteIcon($icon)
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/win32icon:$icon" $core $form $art $setup
+& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/resource:$companion,companion" "/win32icon:$icon" $core $form $art $setup
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Get-FileHash -LiteralPath $application

@@ -1,8 +1,11 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Companion, [switch]$Check23)
+param([string]$Companion, [switch]$Check23, [switch]$CheckLegacy, [switch]$Versioned)
 $ErrorActionPreference = 'Stop'
-[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'build\SwitchWake.exe'))) | Out-Null
-if ([WakePatch]::Digest([IO.File]::ReadAllBytes($Companion)) -ne [WakePatch]::CompanionHash) { throw 'Wrong companion' }
+if (!$Companion) { $Companion = Join-Path $PSScriptRoot 'build\companion.ips' }
+$application = Join-Path $PSScriptRoot 'build\SwitchWake.exe'
+if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.2.1.exe' }
+[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
+if ([WakePatch]::Digest([IO.File]::ReadAllBytes($Companion)) -ne [WakePatch]::BundledHash) { throw 'Wrong reference patch' }
 $root = Join-Path $PSScriptRoot ('build\card-test-' + [guid]::NewGuid().ToString('N'))
 Write-Output $root
 $module = Join-Path $root 'atmosphere\contents\010000000000bd00'
@@ -17,7 +20,7 @@ if ($Check23) {
     $url = 'https://raw.githubusercontent.com/ndeadly/MissionControl/ae377e662e4801b4c363a3fd696f23f7958c8ff1/exefs_patches/bluetooth_patches/064521C83399E09105D9A190688BF8B8C2C7F17C.ips'
     $client = New-Object Net.WebClient
     try { $data = $client.DownloadData($url) } finally { $client.Dispose() }
-    if ([WakePatch]::Digest($data) -ne [WakePatch]::Companion23Hash) { throw 'Wrong 23.x IPS' }
+    if ([WakePatch]::Digest($data) -ne '6e047055435c0f48991b50beeeaf652c748a5104ea557fd3222b44e4b414ffec') { throw 'Wrong 23.x IPS' }
     [IO.File]::WriteAllBytes($path, $data)
     if (![WakePatch]::HasCompanion23($root)) { throw 'Missing 23.x IPS' }
     if ([WakePatch]::Supported([WakePatch]::ReadBuild($root))) { throw 'Detected active build from files alone' }
@@ -28,15 +31,35 @@ $address = 'A81932445678'
 $report = Join-Path $root 'switch\SwitchWake.build'
 foreach ($id in @('', 'bad', '064521C83399E09105D9A190688BF8B8C2C7F17C'.PadRight(64,'0'))) {
     if ($id) { [IO.File]::WriteAllText($report, $id) }
-    try { [WakePatch]::Install($root, $address); throw 'Unsupported build accepted' } catch [IO.InvalidDataException] {}
+    try { [WakePatch]::Install($root, $address, $true); throw 'Unsupported build accepted' } catch [IO.InvalidDataException] {}
     if ([IO.File]::ReadAllText("$module\exefs.nsp") -ne 'original' -or (Test-Path -LiteralPath "$config\ble_wake_peer.bin")) { throw 'Unexpected installation' }
 }
 if (![WakePatch]::IsBluetooth23([WakePatch]::ReadBuild($root))) { throw '23.x detection failed' }
-Copy-Item -LiteralPath $Companion -Destination "$patches\$([WakePatch]::BuildId).ips"
+$file = "$patches\$([WakePatch]::BuildId).ips"
+if (![WakePatch]::NeedsCompanion($root)) { throw 'Missing patch not detected' }
+[IO.File]::WriteAllBytes($file, [byte[]](73,80,83,51,50,0,0,1,196,0,0,0,4,1,69,69,79,70))
+if (![WakePatch]::NeedsCompanion($root)) { throw 'Fill conflict missed' }
+[IO.File]::WriteAllBytes($file, [byte[]](73,80,83,51,50,0,0,1,196,0,5,1,69,69,79,70))
+try { [WakePatch]::NeedsCompanion($root); throw 'Truncated IPS accepted' } catch [IO.InvalidDataException] {}
+Copy-Item -LiteralPath $Companion -Destination $file
 [IO.File]::WriteAllText($report, [WakePatch]::BuildId.PadRight(64,'0'))
-$backup = [WakePatch]::Install($root, $address)
+if ([WakePatch]::NeedsCompanion($root)) { throw 'Unexpected replacement' }
+$backup = [WakePatch]::Install($root, $address, $false)
 if ([IO.File]::ReadAllText("$backup\atmosphere\contents\010000000000bd00\exefs.nsp") -ne 'original') { throw 'Bad backup' }
 if (![IO.File]::ReadAllText("$config\missioncontrol.ini").Contains('setting=42')) { throw 'Lost setting' }
 [WakePatch]::Verify($root, $address)
 try { [WakePatch]::Verify($root,'A81932445679'); throw 'Wrong peer accepted' } catch [IO.InvalidDataException] {}
+if ($CheckLegacy) {
+    $url = 'https://raw.githubusercontent.com/ndeadly/MissionControl/41606c08cfe784ac3eb02f80800a5f92cd3496f5/exefs_patches/bluetooth_patches/532B667232B3992A0A3D007AA85E4944C4138D15.ips'
+    $client = New-Object Net.WebClient
+    try { $old = $client.DownloadData($url) } finally { $client.Dispose() }
+    $hash = '94231a1c3025dc84b77b4796cadbd8f0fecba36da73108160131479fafb89efb'
+    if ([WakePatch]::Digest($old) -ne $hash) { throw 'Unexpected test input' }
+    [IO.File]::WriteAllBytes($file, $old)
+    if (![WakePatch]::NeedsCompanion($root)) { throw 'Legacy overlap missed' }
+    try { [WakePatch]::Install($root,$address,$false); throw 'Silent replacement' } catch [IO.IOException] {}
+    $saved = [WakePatch]::Install($root,$address,$true)
+    if ([WakePatch]::Digest([IO.File]::ReadAllBytes($file.Replace($root,$saved))) -ne $hash) { throw 'Legacy backup differs' }
+    if ([WakePatch]::Digest([IO.File]::ReadAllBytes($file)) -ne [WakePatch]::BundledHash) { throw 'Wrong replacement' }
+}
 Write-Output 'Card checks, compatibility gates, backup, installation and verification passed.'

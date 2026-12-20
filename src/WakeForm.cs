@@ -16,19 +16,59 @@ public sealed class WakeForm : Form
     readonly Panel card = new Canvas();
     readonly Label stepLabel = new Label(), title = new Label(), body = new Label();
     readonly Label caption = new Label(), detail = new Label(), status = new Label();
-    readonly Button back = new Button(), next = new Button(), action = new Button(), language = new Button();
+    readonly Button back = new RoundedButton(), next = new RoundedButton(), action = new RoundedButton(), language = new RoundedButton();
     readonly ComboBox address = new ComboBox();
     readonly CheckBox confirm = new CheckBox();
     readonly Bitmap logo = Artwork.Logo(96);
     bool russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
     int step;
     string root = "", build = "", backup = "";
-    bool companion23;
+    bool companion23, installCompanion;
     bool checkedCard, exported, installed;
 
     sealed class Canvas : Panel
     {
         public Canvas() { DoubleBuffered = true; }
+    }
+
+    sealed class RoundedButton : Button
+    {
+        bool hover, pressed;
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; base.OnMouseLeave(e); Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { pressed = e.Button == MouseButtons.Left; base.OnMouseDown(e); Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressed = false; base.OnMouseUp(e); Invalidate(); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) pressed = true; base.OnKeyDown(e); Invalidate(); }
+        protected override void OnKeyUp(KeyEventArgs e) { pressed = false; base.OnKeyUp(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { pressed = false; base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent.BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float scale = g.DpiX / 96f;
+            float stroke = Math.Max(1f, scale);
+            // Draw the stroke inside the control, following the same curve as the fill.
+            float inset = stroke / 2f;
+            var bounds = new RectangleF(inset, inset, Width - stroke - 1, Height - stroke - 1);
+            Color fill = BackColor;
+            if (Enabled && (hover || pressed))
+                fill = BackColor == Color.White ? (pressed ? Color.FromArgb(216, 238, 231) : Wash)
+                    : (pressed ? ControlPaint.Dark(BackColor) : ControlPaint.Light(BackColor, .12f));
+            using (var shape = Artwork.Rounded(bounds, 9 * scale))
+            using (var brush = new SolidBrush(fill))
+            using (var pen = new Pen(FlatAppearance.BorderSize == 0 ? fill : FlatAppearance.BorderColor, stroke))
+            {
+                g.FillPath(brush, shape);
+                g.DrawPath(pen, shape);
+            }
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Enabled ? ForeColor : Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -6, -6), ForeColor, fill);
+        }
     }
 
     string T(string en, string ru) { return russian ? ru : en; }
@@ -58,8 +98,6 @@ public sealed class WakeForm : Form
         button.ForeColor = primary ? Color.White : Teal;
         button.BackColor = primary ? Teal : Color.White;
         button.Cursor = Cursors.Hand;
-        button.Resize += delegate { Round(button, 9); };
-        Round(button, 9);
     }
 
     static void Round(Control c, int radius)
@@ -232,15 +270,15 @@ public sealed class WakeForm : Form
         if (step == 0)
         {
             title.Text = T("Connect your SD card", "Подключи карту памяти");
-            body.Text = T("Back up your Switch SD card on your PC. Select the top folder containing atmosphere and config. MissionControl must already be installed.",
-                "Сохрани копию карты Switch на ПК. Выбери корень карты, где находятся папки atmosphere и config. На карте уже должен быть установлен MissionControl.");
+            body.Text = T("Back up your Switch SD card on your PC. Then select the drive that contains the atmosphere and config folders.",
+                "Сохрани копию карты Switch на ПК. Затем выбери диск, на котором находятся папки atmosphere и config.");
             caption.Text = checkedCard ? T("SD card selected", "Карта выбрана") : T("Switch SD card", "Карта памяти Switch");
             detail.Text = checkedCard ? root : T("Select the drive itself, for example E:\\", "Выбери сам диск, например E:\\");
             action.Text = checkedCard ? T("Choose another card", "Выбрать другую карту") : T("Select SD card", "Выбрать карту");
             if (!checkedCard)
             {
-                Message(T("Start with MissionControl 0.16.2. No files will change when you select the card.",
-                    "Нужен MissionControl 0.16.2. При выборе карты программа только проверит файлы."), false);
+                Message(T("SwitchWake will check for MissionControl, which connects your controller to the Switch. Selecting the card won’t change any files.",
+                    "SwitchWake проверит, установлен ли MissionControl для подключения геймпадов. При выборе карты файлы не изменятся."), false);
                 EnableNext(false);
             }
             else if (build.Length == 0)
@@ -255,8 +293,8 @@ public sealed class WakeForm : Form
             {
                 caption.Text = T("Bluetooth detected", "Сборка Bluetooth определена");
                 detail.Text = "Horizon 23.x  /  " + (companion23
-                    ? T("Stock patch verified", "Штатный патч проверен")
-                    : T("Stock patch not verified", "Штатный патч не подтверждён"));
+                    ? T("Stock patch found", "Штатный патч найден")
+                    : T("Check the stock patch", "Проверь штатный патч"));
                 Message(T("No wake profile for this build yet. MissionControl was left unchanged. Bluetooth ID ",
                     "Для этой сборки пока нет патча пробуждения. MissionControl оставлен без изменений. Bluetooth ID ") + build.Substring(0, 40), true);
             }
@@ -283,7 +321,10 @@ public sealed class WakeForm : Form
             detail.Text = T("Destination  ", "Карта  ") + root + "\n" + T("Backup  ", "Копии  ") + "SwitchWake-backups";
             confirm.Text = T("I backed up my SD card and can restore it.", "Я сохранил копию SD и смогу её восстановить.");
             next.Text = T("Install on SD", "Установить на SD");
-            Message(T("Keep the card connected until verification finishes.", "Не извлекай карту до завершения проверки."), false);
+            Message(installCompanion
+                ? T("The Bluetooth patch is missing or conflicts with SwitchWake. Setup will back up the existing file, if present, and install the bundled patch.",
+                    "Патч Bluetooth отсутствует или конфликтует со SwitchWake. Мастер сохранит прежний файл, если он есть, и установит совместимый патч.")
+                : T("Keep the card connected until verification finishes.", "Не извлекай карту до завершения проверки."), false);
             EnableNext(confirm.Checked);
         }
         else
@@ -370,12 +411,14 @@ public sealed class WakeForm : Form
         {
             WakePatch.Parse(address.Text);
             confirm.Checked = false;
+            WakePatch.CheckInstallTarget(root);
+            installCompanion = WakePatch.NeedsCompanion(root);
             step = 2;
             RenderStep();
         }
         else if (step == 2 && confirm.Checked)
         {
-            backup = WakePatch.Install(root, address.Text);
+            backup = WakePatch.Install(root, address.Text, installCompanion);
             installed = true;
             step = 3;
             RenderStep();
@@ -390,7 +433,7 @@ public sealed class WakeForm : Form
         {
             if (step == 0) { checkedCard = false; RenderStep(); }
             if (step == 2) confirm.Checked = false;
-            Message(step == 1 ? T("Check the address or enter it manually.", "Проверь адрес или введи его вручную.")
+            Message(step == 1 && ex is FormatException ? T("Check the address or enter it manually.", "Проверь адрес или введи его вручную.")
                 : T("Check the card and file. ", "Проверь карту и файл. ") + ex.Message, true);
             if (step == 3)
             {

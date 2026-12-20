@@ -8,11 +8,13 @@ This guide covers the 0.2 wizard. If you downloaded 0.1.0, follow [its own setup
 
 ## Compatibility
 
-You need an original-generation Switch with Atmosphère, Homebrew Menu and a working [MissionControl 0.16.2 installation](https://github.com/ndeadly/MissionControl/releases/tag/v0.16.2). SwitchWake replaces its module with a modified build of [Steklorez's fork](https://github.com/Steklorez/MissionControl/tree/152dd872986a048cc9fc2c7eb03ca34a897958e6). Controller support may differ.
+You need an original-generation Switch with Atmosphère, Homebrew Menu and a working [MissionControl installation](https://github.com/ndeadly/MissionControl). SwitchWake replaces its module with a modified build of [Steklorez's fork](https://github.com/Steklorez/MissionControl/tree/152dd872986a048cc9fc2c7eb03ca34a897958e6). Controller support may differ.
 
 The app checks the running Bluetooth module. There is one wake profile for build `532B667232B3992A0A3D007AA85E4944C4138D15`, known from Horizon 20.1.0. The checker recognizes the 23.x Bluetooth build and verifies its stock MissionControl patch independently of the 20.1.0 files. **Horizon 23.6.0 has no supported wake profile yet.** Stock MissionControl includes patches for multiple versions, so a matching file on the SD card cannot identify the running build.
 
 The original method worked on a docked Switch with an 8BitDo Ultimate 2 Wireless. The wizard and console checks still need hardware testing. Choose one controller that advertises over BLE with a stable public address and accepts connections from the Switch. A USB receiver, random addresses and Bluetooth Classic alone cannot wake the console with this method. In-game support is separate.
+
+No specific MissionControl release is required. The wizard checks the installed IPS32 file for overlap with the wake patch. If it is missing or overlaps, the wizard tells you before installation, backs up any existing file and installs the bundled companion. It leaves other builds alone. A layout check cannot guarantee every controller feature works.
 
 ## Set up in four steps
 
@@ -25,12 +27,13 @@ If the console stays asleep, use POWER and check whether the controller reconnec
 
 ## Restore before updating
 
-Before updating Horizon or MissionControl, or if installation fails, access the card with a card reader or Hekate. Restore the files below from your PC backup or the dated directory from before your first installation. Preserve the directory structure. Remove any of these files that did not exist before installation. Keep MissionControl's stock bluetooth_patches folder. Reboot.
+Before updating Horizon or MissionControl, or if installation fails, access the card with a card reader or Hekate. Restore the files below from your PC backup or the dated directory from before your first installation. Preserve the directory structure. Remove any of these files that did not exist before installation. Restore the companion file below only if the wizard replaced it. If the wizard added it, remove that file during rollback. Keep the rest of the folder intact. Reboot.
 
 - `sdmc:/atmosphere/contents/010000000000bd00/exefs.nsp`
 - `sdmc:/config/MissionControl/missioncontrol.ini`
 - `sdmc:/config/MissionControl/ble_wake_peer.bin`
 - `sdmc:/atmosphere/exefs_patches/bluetooth_wake/532B667232B3992A0A3D007AA85E4944C4138D15.ips`
+- `sdmc:/atmosphere/exefs_patches/bluetooth_patches/532B667232B3992A0A3D007AA85E4944C4138D15.ips` (only if changed)
 
 SwitchWake Check writes only a build ID to `sdmc:/switch/SwitchWake.build`. [Report an unsupported build](https://github.com/akunilovskii/SwitchWake/issues) with the ID and system version. Keep your SD files, controller address and keys private.
 
