@@ -186,7 +186,7 @@ public static partial class WakePatch
         if (existing != null)
         {
             string hash = Digest(existing);
-            if (hash != ModuleHash && hash != Module045Hash && hash != PreviousModuleHash)
+            if (hash != ModuleHash && hash != Module046Hash && hash != Module045Hash && hash != PreviousModuleHash)
                 throw new InvalidDataException(WakeModule);
         }
         if (existing == null && read(Status) != null) throw new InvalidDataException(Status);

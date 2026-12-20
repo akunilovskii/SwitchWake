@@ -117,11 +117,16 @@ static Result btdrvDisconnectGattServer(u32 id) {
 }
 
 typedef struct { unsigned size; unsigned char uuid[16]; } BtdrvGattAttributeUuid;
-static unsigned requests;
+static unsigned requests, refusals, traces;
+static Result refusal;
+static void trace_request(unsigned attempt, const char *stage, Result rc, unsigned detail) {
+    assert(attempt == ++traces && !strcmp(stage, "register") && detail == 7);
+    assert(rc == (attempt <= refusals ? refusal : 0));
+}
 static Result btdrvRegisterGattClient(const BtdrvGattAttributeUuid *uuid) {
     assert(uuid->size == 16);
     ++requests;
-    return 0;
+    return requests <= refusals ? refusal : 0;
 }
 static Result eventWait(int *event, u64 timeout) {
     assert(event == &ble && *script);
@@ -136,10 +141,10 @@ static void trace_registration(bool sent, unsigned attempt, u32 result, unsigned
 #include "registration.h"
 
 static void registration_test(const char *events, unsigned calls, bool success) {
-    requests = client = 0;
+    requests = client = traces = 0;
     script = events;
     assert(register_client() == success);
-    assert(requests == calls && !*script && client == (success ? 7 : 0));
+    assert(traces == calls && requests == calls && !*script && client == (success ? 7 : 0));
 }
 
 #include "wake_loop.h"
@@ -168,6 +173,15 @@ int main(void) {
     registration_test("LLLLRRRRLLLLTLT", 1, true);
     registration_test("TRTTLT", 2, true);
     registration_test("TRTTRTTRT", 3, false);
+    refusal = 0x29e71;
+    refusals = 1;
+    registration_test("RRRLLTTLT", 2, true);
+    refusals = 3;
+    registration_test("RRRLLTTT", 3, false);
+    assert(!strcmp(status, "registration-error"));
+    refusal = 0x1234;
+    registration_test("T", 1, false);
+    refusals = 0;
     registration_test("TT", 1, false);
     registration_test("TLR", 1, false);
     puts("Registration burst, transient rejection, persistent rejection, timeout and ambiguity passed.");

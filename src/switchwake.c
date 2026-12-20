@@ -101,6 +101,13 @@ static void report_probe(const char *stage, Result rc, unsigned detail, unsigned
 static char registration_log[2048];
 static size_t log_used;
 
+static void trace_request(unsigned attempt, const char *stage, Result rc, unsigned detail) {
+    size_t space = sizeof(registration_log) - log_used;
+    int length = snprintf(registration_log + log_used, space,
+        "request=%u stage=%s result=0x%x detail=%u\n", attempt, stage, (unsigned)rc, detail);
+    if (length > 0 && (size_t)length < space) log_used += length;
+}
+
 static void trace_registration(bool submitted, unsigned attempt, u32 result, unsigned id, unsigned status) {
     size_t space = sizeof(registration_log) - log_used;
     int length = snprintf(registration_log + log_used, space,
