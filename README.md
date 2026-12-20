@@ -1,5 +1,7 @@
 # SwitchWake
 
+[AI-assisted installation guide (Russian)](INSTALL-WITH-AI.md)
+
 [Русская инструкция](README.ru.md) · [Releases](https://github.com/akunilovskii/SwitchWake/releases) · [Build from source](BUILDING.md)
 
 Wake a sleeping Nintendo Switch with a compatible Bluetooth LE controller. The Windows wizard works offline and includes a small Homebrew Menu app that checks your console's Bluetooth build.

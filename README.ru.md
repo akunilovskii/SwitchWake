@@ -1,5 +1,7 @@
 # SwitchWake
 
+[Установка с ИИ-агентом без ручного копирования](INSTALL-WITH-AI.md)
+
 [English](README.md) · [Релизы](https://github.com/akunilovskii/SwitchWake/releases)
 
 SwitchWake помогает разбудить Nintendo Switch сторонним геймпадом. В версии 0.2 настройка занимает четыре шага. Программа работает на Windows без установки и подключения к интернету. Для проверки на консоли нужен Homebrew Menu.
