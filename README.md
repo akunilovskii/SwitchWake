@@ -1,4 +1,4 @@
-# SwitchWake 0.4.3
+# SwitchWake 0.4.4
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
@@ -13,12 +13,19 @@
 
 ## Setup
 
-1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.3** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. After a successful connection, the wizard saves only the IP and port in `SwitchWake.ftp.txt` beside the executable. It fills in the address on startup without connecting automatically. Alternatively, choose the SD drive in a card reader.
+1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.4** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. After a successful connection, the wizard saves only the IP and port in `SwitchWake.ftp.txt` beside the executable. It fills in the address on startup without connecting automatically. Alternatively, choose the SD drive in a card reader.
 2. Click **Continue**. The module checks the running Bluetooth build at boot. For an optional check over FTP, open **Diagnostics** in the sidebar. Close it at any time between transfers to return to setup without reading a result.
-3. Choose an address saved on the SD card. If the list is empty, turn on the controller in Bluetooth mode, find it in a BLE scanner on Android and enter its address marked Public. You can also import a saved peer.bin or ble_last_device.bin file. Review both addresses, confirm your backup and install. Keep the connection open until **Files verified** appears. If verification fails, check or restore the files before booting.
+3. Choose an address saved on the SD card. If the list is empty, click **How to find the address**. On Android, [nRF Connect for Mobile](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-mobile) scans for nearby Bluetooth Low Energy devices. Tap Scan, turn on the controller in Bluetooth mode and enter its public address. A stable address alone cannot confirm its type. Review both addresses, confirm your backup and install. Keep the connection open until **Files verified** appears. If verification fails, check or restore the files before booting.
 4. Stop FTP, exit DBI and reboot into Atmosphère. With a reader, eject the SD safely and put it back in the powered-off console first. Leave Bluetooth enabled, the controller off and pairing closed. Wait one minute, put the console to sleep and wait for the dock light to go out. Turn the controller on in BLE mode with HOME. Test twice.
 
 File verification does not confirm hardware wake. Reconnect to view the last recorded status from `sdmc:/config/SwitchWake/status.txt`, which may be from a previous boot. A status of `ready` confirms registration only. If the radio is busy, registration fails or the running build cannot be verified, the module skips wake setup. Keep your address and SD files private when reporting errors.
+
+## Saved addresses
+
+Both FTP and the card reader look for these files on the Switch SD card. One address fills the field automatically. Multiple addresses appear in the list. Use **Import file** for a backup on your PC.
+
+- `sdmc:/config/SwitchWake/peer.bin` contains the address selected during SwitchWake installation. It is normally absent before first setup.
+- `sdmc:/config/MissionControl/ble_last_device.bin` is saved by some BLE forks after a successful BLE connection with auto-connect enabled. Stock MissionControl 0.16.2 and a USB receiver do not create it.
 
 ## Recovery and updates
 

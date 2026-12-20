@@ -23,6 +23,8 @@ public sealed class WakeForm : Form
     readonly TextBox endpoint = new TextBox();
     WakePatch.FtpInfo remote;
     bool busy;
+    readonly Button addressHelp = new RoundedButton(), importFile = new RoundedButton();
+    bool imported;
     readonly ComboBox address = new ComboBox();
     readonly CheckBox confirm = new CheckBox();
     readonly Bitmap logo = Artwork.Logo(96);
@@ -114,7 +116,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.3";
+        Text = "SwitchWake 0.4.4";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -150,6 +152,10 @@ public sealed class WakeForm : Form
         address.Font = new Font("Consolas", 15);
         address.TextChanged += delegate { if (step == 1) CheckAddress(); };
         Command(card, action, 25, 110, 286, 42, false);
+        Command(card, addressHelp, 25, 110, 233, 42, false);
+        Command(card, importFile, 270, 110, 183, 42, false);
+        addressHelp.Click += delegate { using (var dialog = AddressGuide()) dialog.ShowDialog(this); };
+        importFile.Click += delegate { TryAction(Secondary); };
         Command(rail, diagnostics, 28, 452, 186, 38, false);
         diagnostics.BackColor = language.BackColor;
         diagnostics.ForeColor = language.ForeColor;
@@ -263,8 +269,8 @@ public sealed class WakeForm : Form
         catch (FormatException)
         {
             Message(address.Text.Length == 0
-                ? T("Example   A8:19:32:44:56:78\nYou can also import peer.bin or ble_last_device.bin from a backup.",
-                    "Пример   A8:19:32:44:56:78\nМожно загрузить peer.bin или ble_last_device.bin из резервной копии.")
+                ? T("Example   A8:19:32:44:56:78\nSwitchWake saves peer.bin after setup. Use Import file only if you have a backup.",
+                    "Пример   A8:19:32:44:56:78\nSwitchWake сохранит адрес в peer.bin при установке. Если есть копия на ПК, выбери «Из файла на ПК».")
                 : T("Enter six pairs of digits or letters A–F, e.g. A8:19:32:44:56:78.",
                     "Введи шесть пар цифр или букв A–F, например A8:19:32:44:56:78."), address.Text.Length > 0);
             EnableNext(false);
@@ -278,7 +284,8 @@ public sealed class WakeForm : Form
         language.Text = T("Русский", "English");
         back.Text = T("Back", "Назад");
         back.Visible = step > 0 && !installed;
-        action.Visible = step != 2;
+        action.Visible = step == 0 || step == 3;
+        addressHelp.Visible = importFile.Visible = step == 1;
         diagnostics.Visible = step == 0 && remote != null;
         diagnostics.Text = T("Diagnostics", "Диагностика");
         address.Visible = step == 1;
@@ -328,10 +335,18 @@ public sealed class WakeForm : Form
         else if (step == 1)
         {
             title.Text = T("Choose a controller", "Выбери геймпад");
-            body.Text = T("Choose an address saved on the SD card. List empty? Turn on the controller in Bluetooth mode, find it in a BLE scanner on Android and enter the address marked Public.",
-                "В списке показаны адреса, сохранённые на SD-карте. Если список пуст, включи геймпад в режиме Bluetooth, найди его в BLE-сканере на Android и введи адрес с пометкой Public.");
+            if (address.Items.Count == 0)
+                body.Text = T("No saved address found. Install nRF Connect on Android to find nearby Bluetooth devices. Tap Scan, turn on the controller in Bluetooth mode and enter the address under its name.",
+                    "Адрес на карте не найден. Установи на Android приложение nRF Connect для поиска Bluetooth-устройств. Нажми Scan, включи геймпад в режиме Bluetooth и введи адрес под его названием.");
+            else
+                body.Text = imported
+                    ? T("Check the address imported from your file. You can select another entry or type an address.",
+                        "Проверь адрес из выбранного файла. Можно выбрать другой адрес из списка или ввести его вручную.")
+                    : T("These addresses come from SwitchWake or MissionControl files on the SD card. Choose your controller or enter its address manually.",
+                        "Мастер нашёл адреса в файлах SwitchWake или MissionControl на SD-карте. Выбери геймпад из списка или введи адрес вручную.");
             caption.Text = address.AccessibleName = T("Public BLE address", "Публичный BLE-адрес");
-            action.Text = T("Import from file", "Загрузить из файла");
+            addressHelp.Text = T("How to find the address", "Как найти адрес?");
+            importFile.Text = T("Import file", "Из файла на ПК");
             CheckAddress();
         }
         else if (step == 2)
@@ -385,13 +400,59 @@ public sealed class WakeForm : Form
         RenderStep();
     }
 
+    Form AddressGuide()
+    {
+        var window = new Form {
+            Text = addressHelp.Text, FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent, BackColor = Color.White,
+            MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false,
+            AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96, 96),
+            ClientSize = new Size(640, 590)
+        };
+        var titleLabel = new Label();
+        TextBlock(window, titleLabel, 26, 18, 590, 34, 15, Ink, true);
+        titleLabel.Text = T("First setup with an Android phone", "Первая настройка с телефоном Android");
+        var instructions = new Label();
+        TextBlock(window, instructions, 27, 61, 582, 211, 10.5f, Ink, false);
+        instructions.Text = T(
+            "1. Install nRF Connect for Mobile by Nordic Semiconductor. This BLE scanner lists nearby Bluetooth Low Energy devices.\n\n" +
+            "2. Enable Bluetooth, allow nearby device access and tap Scan. Turn on the controller in Bluetooth mode near your phone.\n\n" +
+            "3. Look for the new device. Turn the controller off and on to confirm its address stays the same. Enter the six pairs shown, e.g. A8:19:32:44:56:78. No pairing with the phone is needed.",
+            "1. Установи nRF Connect for Mobile от Nordic Semiconductor. Это BLE-сканер, приложение для поиска устройств Bluetooth Low Energy рядом с телефоном.\n\n" +
+            "2. Включи Bluetooth, разреши поиск устройств и нажми Scan. Включи геймпад в режиме Bluetooth рядом с телефоном.\n\n" +
+            "3. Найди новое устройство. Выключи и включи геймпад ещё раз, чтобы сверить адрес. Введи шесть пар символов, например A8:19:32:44:56:78. Подключать геймпад к телефону не нужно.");
+        var note = new Label();
+        TextBlock(window, note, 27, 274, 582, 50, 10, Teal, true);
+        note.Text = T("Only Public addresses work. Skip Random addresses. A stable address alone does not confirm the type.",
+            "Нужен тип Public. Адрес типа Random не подходит. Если тип не виден, по совпадению цифр его определить нельзя.");
+        var files = new Label();
+        TextBlock(window, files, 26, 330, 590, 34, 14, Ink, true);
+        files.Text = T("What the wizard reads from the Switch SD card", "Какие файлы мастер ищет на SD-карте Switch");
+        var sources = new Label();
+        TextBlock(window, sources, 27, 371, 585, 150, 10.5f, Ink, false);
+        sources.Text = "sdmc:/" + WakePatch.Peer + "\n" +
+            T("SwitchWake saves your chosen address here during installation.",
+              "SwitchWake записывает выбранный адрес при установке.") +
+            "\n\nsdmc:/" + WakePatch.LastDevice + "\n" +
+            T("Some MissionControl BLE forks save this after a successful BLE connection with auto-connect enabled. Stock MissionControl 0.16.2 and USB receivers do not create it.",
+              "Некоторые BLE-сборки MissionControl сохраняют адрес после подключения по BLE при включённом автоподключении. Штатный MissionControl 0.16.2 и USB-приёмник этот файл не создают.");
+        var close = new RoundedButton();
+        Command(window, close, 27, 530, 585, 42, true);
+        close.Text = T("Back to controller", "Вернуться к выбору геймпада");
+        close.DialogResult = DialogResult.Cancel;
+        window.CancelButton = close;
+        return window;
+    }
+
     void Import(string path)
     {
         if (new FileInfo(path).Length > 24) throw new FormatException();
         var peers = WakePatch.Remembered(File.ReadAllBytes(path));
         address.Items.Clear();
+        imported = true;
         address.Items.AddRange(peers);
         address.Text = peers.Length == 1 ? peers[0] : "";
+        RenderStep();
         address.Focus();
         address.DroppedDown = peers.Length > 1;
     }
@@ -441,7 +502,7 @@ public sealed class WakeForm : Form
         {
             if (checkedCard)
             {
-                checkedCard = false;
+                checkedCard = imported = false;
                 remote = null;
                 address.Items.Clear();
                 address.Text = "";
@@ -542,18 +603,17 @@ public sealed class WakeForm : Form
         {
             if (!checkedCard) { await ConnectFtp(); return; }
             if (!WakePatch.Allowed(build)) return;
+            if (!imported)
+            {
+                var saved = remote == null ? WakePatch.CardAddresses(root) : remote.Addresses;
+                string current = address.Text;
+                address.Items.Clear();
+                address.Items.AddRange(saved);
+                address.Text = current == "" && saved.Length == 1 ? saved[0] : current;
+            }
             step = 1;
             RenderStep();
-            if (remote != null)
-            {
-                address.Items.Clear();
-                address.Items.AddRange(remote.Addresses);
-                if (address.Text == "" && remote.Addresses.Length == 1) address.Text = remote.Addresses[0];
-                address.Focus();
-                return;
-            }
-            string saved = Path.Combine(root, "config/MissionControl/ble_last_device.bin");
-            if (address.Text == "" && File.Exists(saved)) Import(saved);
+            address.Focus();
         }
         else if (step == 1)
         {

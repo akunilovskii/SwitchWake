@@ -27,12 +27,7 @@ if ([WakePatch]::Allowed($id)) {
     $needsCompanion = [WakePatch]::NeedsCompanion($root)
 }
 if ($Action -eq 'Inspect') {
-    $count = 0
-    $list = Join-Path $root 'config\MissionControl\ble_last_device.bin'
-    if (Test-Path -LiteralPath $list -PathType Leaf) {
-        if ((Get-Item -LiteralPath $list).Length -gt 24) { throw 'Invalid saved address list' }
-        $count = [WakePatch]::Remembered([IO.File]::ReadAllBytes($list)).Length
-    }
+    $count = [WakePatch]::CardAddresses($root).Length
     [pscustomobject]@{ Card=$root; BluetoothBuild=$id; Supported=$supported; CheckAtBoot=(!$id); LastStatus=[WakePatch]::CardStatus($root); NeedsCompanion=$needsCompanion; SavedAddresses=$count } | ConvertTo-Json
     return
 }

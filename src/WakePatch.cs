@@ -16,7 +16,7 @@ public static partial class WakePatch
     const string Patch = Patches + "bluetooth_wake/" + BuildId + ".ips";
     const string Module = "atmosphere/contents/010000000000bd00/exefs.nsp";
     const string LegacyPeer = "config/MissionControl/ble_wake_peer.bin";
-    const string Peer = "config/SwitchWake/peer.bin";
+    internal const string Peer = "config/SwitchWake/peer.bin";
     const string Fingerprint = "config/SwitchWake/patch.sha256";
     const string WakeFolder = "atmosphere/contents/4200000000005357/";
     const string WakeModule = WakeFolder + "exefs.nsp";

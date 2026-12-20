@@ -3,7 +3,7 @@ param([string]$Companion, [switch]$Check23, [switch]$CheckLegacy, [switch]$Versi
 $ErrorActionPreference = 'Stop'
 if (!$Companion) { $Companion = Join-Path $PSScriptRoot 'build\companion.ips' }
 $application = Join-Path $PSScriptRoot 'build\SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.4.3.exe' }
+if ($Versioned) { $application = Join-Path $PSScriptRoot 'build\SwitchWake-0.4.4.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($application)) | Out-Null
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($Companion)) -ne [WakePatch]::BundledHash) { throw 'Wrong reference patch' }
 $root = Join-Path $PSScriptRoot ('build\card-test-' + [guid]::NewGuid().ToString('N'))
@@ -45,11 +45,18 @@ try { [WakePatch]::NeedsCompanion($root); throw 'Truncated IPS accepted' } catch
 Copy-Item -LiteralPath $Companion -Destination $file
 [IO.File]::WriteAllText($report, [WakePatch]::BuildId.PadRight(64,'0'))
 if ([WakePatch]::NeedsCompanion($root)) { throw 'Unexpected replacement' }
+if ([WakePatch]::CardAddresses($root).Length) { throw 'Unexpected saved address' }
 $backup = [WakePatch]::Install($root, $address, $false)
 if (!(Test-Path -LiteralPath "$backup\manifest.txt")) { throw 'Missing manifest' }
 if ([IO.File]::ReadAllText("$module\exefs.nsp") -ne 'original' -or (Get-FileHash -LiteralPath "$config\missioncontrol.ini").Hash -ne $initialConfig) { throw 'Changed MissionControl' }
 if (!(Test-Path -LiteralPath "$root\atmosphere\contents\4200000000005357\flags\boot2.flag")) { throw 'Missing boot flag' }
 [WakePatch]::Verify($root, $address)
+if (([WakePatch]::CardAddresses($root) -join ',') -ne 'A8:19:32:44:56:78') { throw 'Missing SwitchWake peer' }
+$history = "$config\ble_last_device.bin"
+[IO.File]::WriteAllBytes($history,[byte[]]([WakePatch]::Parse($address) + [WakePatch]::Parse('102030405060')))
+if (([WakePatch]::CardAddresses($root) -join ',') -ne 'A8:19:32:44:56:78,10:20:30:40:50:60') { throw 'Address merge failed' }
+[IO.File]::WriteAllBytes($history,[byte[]](1,2))
+if ([WakePatch]::CardAddresses($root).Length -ne 1) { throw 'Bad history hid SwitchWake peer' }
 try { [WakePatch]::Verify($root,'A81932445679'); throw 'Wrong peer accepted' } catch [IO.InvalidDataException] {}
 if ($CheckLegacy) {
     $url = 'https://raw.githubusercontent.com/ndeadly/MissionControl/41606c08cfe784ac3eb02f80800a5f92cd3496f5/exefs_patches/bluetooth_patches/532B667232B3992A0A3D007AA85E4944C4138D15.ips'

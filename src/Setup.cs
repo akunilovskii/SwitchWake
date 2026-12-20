@@ -14,6 +14,30 @@ public static partial class WakePatch
     const string Report = "switch/SwitchWake.build";
     const string CheckHash = "1acab467c40b4eb8eea0c9a9ada88b2a059d098b01e235e51845c905845c9f65";
 
+    internal const string LastDevice = "config/MissionControl/ble_last_device.bin";
+
+    internal static string[] SavedAddresses(Func<string, byte[]> read)
+    {
+        var addresses = new List<string>();
+        foreach (var name in new[] { Peer, LastDevice })
+        {
+            var data = read(name);
+            if (data == null || (name == Peer && data.Length != 6)) continue;
+            try { addresses.AddRange(Remembered(data)); }
+            catch (FormatException) { } // An invalid record must not hide the other source.
+        }
+        return addresses.Distinct().ToArray();
+    }
+
+    public static string[] CardAddresses(string root)
+    {
+        return SavedAddresses(name =>
+        {
+            var file = new FileInfo(Path.Combine(root, name));
+            return file.Exists && file.Length <= 24 ? File.ReadAllBytes(file.FullName) : null;
+        });
+    }
+
     public static string ReadBuild(string root)
     {
         string path = Path.Combine(root, Report);

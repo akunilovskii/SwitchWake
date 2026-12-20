@@ -43,13 +43,7 @@ public static partial class WakePatch
             }
         var companion = ftp.Optional(Companion);
         info.InstallCompanion = companion == null || Overlaps(companion, Companion);
-        foreach (var name in new[] { "config/MissionControl/ble_last_device.bin", Peer })
-        {
-            var data = ftp.Optional(name);
-            if (data == null) continue;
-            try { info.Addresses = info.Addresses.Concat(Remembered(data)).Distinct().ToArray(); }
-            catch (FormatException) { } // The user can still enter a public address manually.
-        }
+        info.Addresses = SavedAddresses(ftp.Optional);
         return info;
     }
 
