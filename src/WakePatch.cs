@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Linq;
@@ -57,8 +58,15 @@ public static partial class WakePatch
     static void CheckConfig(string folder)
     {
         string path = Path.Combine(folder, "config/MissionControl/missioncontrol.ini");
+        string flag = Path.Combine(folder, Path.GetDirectoryName(Module), "flags/boot2.flag");
+        if (!File.Exists(flag)) throw new FileNotFoundException(flag);
+        CheckOptions(File.ReadLines(path), path);
+    }
+
+    static void CheckOptions(IEnumerable<string> lines, string path)
+    {
         bool ble = false, enabled = false, wake = false;
-        foreach (string raw in File.ReadLines(path))
+        foreach (string raw in lines)
         {
             string line = raw.Split(';', '#')[0].Trim().ToLowerInvariant();
             if (line.StartsWith("[")) ble = line == "[ble]";
@@ -69,8 +77,6 @@ public static partial class WakePatch
             if (item[0].Trim() == "sleep_connect_wake") wake = item[1].Trim() == "true";
         }
         if (!enabled || !wake) throw new InvalidDataException(path + "  [ble] enable=true, sleep_connect_wake=true");
-        string flag = Path.Combine(folder, Path.GetDirectoryName(Module), "flags/boot2.flag");
-        if (!File.Exists(flag)) throw new FileNotFoundException(flag);
     }
 
     static void Immediate(byte[] patch, int offset, int value)

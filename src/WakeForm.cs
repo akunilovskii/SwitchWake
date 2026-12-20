@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
 public sealed class WakeForm : Form
 {
@@ -17,6 +18,11 @@ public sealed class WakeForm : Form
     readonly Label stepLabel = new Label(), title = new Label(), body = new Label();
     readonly Label caption = new Label(), detail = new Label(), status = new Label();
     readonly Button back = new RoundedButton(), next = new RoundedButton(), action = new RoundedButton(), language = new RoundedButton();
+    int normalActionWidth;
+    readonly Button rescan = new RoundedButton();
+    readonly TextBox endpoint = new TextBox();
+    WakePatch.FtpInfo remote;
+    bool busy;
     readonly ComboBox address = new ComboBox();
     readonly CheckBox confirm = new CheckBox();
     readonly Bitmap logo = Artwork.Logo(96);
@@ -136,10 +142,15 @@ public sealed class WakeForm : Form
         TextBlock(card, caption, 24, 18, 420, 26, 11, Ink, true);
         TextBlock(card, detail, 24, 49, 437, 53, 10.5f, Muted, false);
         detail.AutoEllipsis = true;
+        Place(card, endpoint, 25, 54, 376, 34);
+        endpoint.Font = new Font("Consolas", 15);
+        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (busy) e.Cancel = true; };
         Place(card, address, 25, 57, 376, 34);
         address.Font = new Font("Consolas", 15);
         address.TextChanged += delegate { if (step == 1) CheckAddress(); };
         Command(card, action, 25, 110, 286, 42, false);
+        Command(card, rescan, 245, 110, 214, 42, false);
+        rescan.Click += delegate { TryAction(SendChecker); };
         action.Click += delegate { TryAction(Secondary); };
         Place(card, confirm, 25, 108, 448, 48);
         confirm.ForeColor = Ink;
@@ -164,7 +175,7 @@ public sealed class WakeForm : Form
         g.DrawImage(logo, 26, 35, 42, 42);
         using (var brand = new Font("Segoe UI", 21, FontStyle.Bold, GraphicsUnit.Pixel))
             g.DrawString("SwitchWake", brand, Brushes.White, 77, 40);
-        string[] names = { T("SD card", "Карта памяти"), T("Controller", "Геймпад"),
+        string[] names = { T("Connection", "Подключение"), T("Controller", "Геймпад"),
             T("Install", "Установка"), T("Verify", "Проверка") };
         using (var mint = new SolidBrush(Mint))
         using (var faded = new SolidBrush(Color.FromArgb(179, 197, 217)))
@@ -260,8 +271,14 @@ public sealed class WakeForm : Form
         back.Text = T("Back", "Назад");
         back.Visible = step > 0 && !installed;
         action.Visible = step != 2;
+        if (!rescan.Visible && action.Width != rescan.Width) normalActionWidth = action.Width;
+        bool canRescan = step == 0 && remote != null && build.Length != 0;
+        rescan.Visible = canRescan;
+        rescan.Text = T("Send checker again", "Повторить проверку");
+        action.Width = canRescan ? rescan.Width : normalActionWidth;
         address.Visible = step == 1;
-        detail.Visible = step != 1;
+        endpoint.Visible = step == 0 && !checkedCard;
+        detail.Visible = step != 1 && (step != 0 || checkedCard);
         confirm.Visible = step == 2;
         stepLabel.Text = T("STEP " + (step+1) + " OF 4", "ШАГ " + (step+1) + " ИЗ 4");
         next.Text = T("Continue", "Продолжить");
@@ -269,17 +286,30 @@ public sealed class WakeForm : Form
         Message("", false);
         if (step == 0)
         {
-            title.Text = T("Connect your SD card", "Подключи карту памяти");
-            body.Text = T("Back up your Switch SD card on your PC. Then select the drive that contains the atmosphere and config folders.",
-                "Сохрани копию карты Switch на ПК. Затем выбери диск, на котором находятся папки atmosphere и config.");
-            caption.Text = checkedCard ? T("SD card selected", "Карта выбрана") : T("Switch SD card", "Карта памяти Switch");
-            detail.Text = checkedCard ? root : T("Select the drive itself, for example E:\\", "Выбери сам диск, например E:\\");
-            action.Text = checkedCard ? T("Choose another card", "Выбрать другую карту") : T("Select SD card", "Выбрать карту");
+            title.Text = T("Connect your Switch", "Подключи Switch");
+            body.Text = T("On the same Wi-Fi network, open DBI on your Switch and start the FTP server. Enter the address below. You can also use a card reader.",
+                "Подключи ПК и Switch к одной сети. В DBI на консоли запусти FTP-сервер и введи его адрес ниже. Можно также выбрать карту в картридере.");
+            caption.Text = endpoint.AccessibleName = T("DBI address, e.g. 192.168.1.20:5000", "Адрес из DBI, например 192.168.1.20:5000");
+            detail.Text = root;
+            action.Text = T("Select SD card instead", "Выбрать SD-карту");
+            if (checkedCard)
+            {
+                caption.Text = remote == null ? T("SD card selected", "Карта выбрана") : T("Connected via FTP", "Подключено по FTP");
+                action.Text = T("Change connection", "Сменить подключение");
+            }
             if (!checkedCard)
             {
-                Message(T("SwitchWake will check for MissionControl, which connects your controller to the Switch. Selecting the card won’t change any files.",
-                    "SwitchWake проверит, установлен ли MissionControl для подключения геймпадов. При выборе карты файлы не изменятся."), false);
-                EnableNext(false);
+                next.Text = T("Connect via FTP", "Подключиться по FTP");
+                Message(T("Use a trusted network. FTP is unencrypted. Connecting checks MissionControl without writing files.",
+                    "Используй домашнюю сеть. FTP передаёт данные без шифрования. При подключении мастер только проверит MissionControl и файлы на карте."), false);
+            }
+            else if (build.Length == 0 && remote != null)
+            {
+                next.Text = exported ? T("Read result", "Прочитать результат") : T("Send checker", "Отправить проверку");
+                Message(exported ? T("Stop FTP, close DBI and run SwitchWake Check in Homebrew Menu. Then restart FTP in DBI and click Read result.",
+                    "Останови FTP, закрой DBI и запусти SwitchWake Check в Homebrew Menu. Затем снова включи FTP в DBI и нажми «Прочитать результат».")
+                    : T("Send SwitchWake Check to the console to identify its Bluetooth build. Keep DBI open.",
+                    "Отправь SwitchWake Check на консоль, чтобы определить сборку Bluetooth. Пока идёт передача, оставь DBI открытым."), false);
             }
             else if (build.Length == 0)
             {
@@ -320,10 +350,11 @@ public sealed class WakeForm : Form
             caption.Text = BitConverter.ToString(WakePatch.Parse(address.Text)).Replace('-', ':');
             detail.Text = T("Destination  ", "Карта  ") + root + "\n" + T("Backup  ", "Копии  ") + "SwitchWake-backups";
             confirm.Text = T("I backed up my SD card and can restore it.", "Я сохранил копию SD и смогу её восстановить.");
-            next.Text = T("Install on SD", "Установить на SD");
+            next.Text = remote != null ? T("Install via FTP", "Установить по FTP") : T("Install on SD", "Установить на SD");
             Message(installCompanion
                 ? T("The Bluetooth patch is missing or conflicts with SwitchWake. Setup will back up the existing file, if present, and install the bundled patch.",
                     "Патч Bluetooth отсутствует или конфликтует со SwitchWake. Мастер сохранит прежний файл, если он есть, и установит совместимый патч.")
+                : remote != null ? T("Leave DBI open until verification finishes.", "Оставь FTP-сервер DBI включённым до конца проверки.")
                 : T("Keep the card connected until verification finishes.", "Не извлекай карту до завершения проверки."), false);
             EnableNext(confirm.Checked);
         }
@@ -336,8 +367,15 @@ public sealed class WakeForm : Form
             detail.Text = T("Wait until the dock light goes out. Turn on the controller in BLE mode with HOME.",
                 "Дождись, когда погаснет индикатор дока. Включи геймпад в режиме BLE кнопкой HOME.");
             action.Text = T("Verify card again", "Проверить SD ещё раз");
+            if (remote != null)
+            {
+                body.Text = T("Stop FTP, close DBI and reboot into Atmosphère. Wait a minute. Turn off the controller, close the pairing screen and put the Switch to sleep.",
+                    "Останови FTP, закрой DBI и перезагрузи Switch в Atmosphère. Подожди минуту. Выключи геймпад, закрой экран сопряжения и переведи консоль в сон.");
+                action.Text = T("Verify via FTP again", "Ещё раз проверить по FTP");
+            }
             next.Text = T("Finish", "Готово");
-            Message(T("Backup folder  ", "Резервная копия  ") + backup, false);
+            Message(backup == "" ? T("Files already match. Nothing changed.", "Все файлы уже совпадают. Ничего не изменилось.")
+                : T("Backup folder  ", "Резервная копия  ") + backup, false);
         }
     }
 
@@ -365,10 +403,31 @@ public sealed class WakeForm : Form
         address.DroppedDown = peers.Length > 1;
     }
 
-    void Secondary()
+    async Task ConnectFtp()
+    {
+        string host = endpoint.Text.Trim();
+        if (host.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) host = host.Substring(6).TrimEnd('/');
+        remote = await Task.Run(() => WakePatch.InspectFtp(host));
+        root = "FTP " + host;
+        build = remote.Build;
+        companion23 = remote.Companion23;
+        checkedCard = true;
+        RenderStep();
+    }
+
+    async Task Secondary()
     {
         if (step == 0)
         {
+            if (checkedCard)
+            {
+                checkedCard = exported = false;
+                remote = null;
+                address.Items.Clear();
+                address.Text = "";
+                RenderStep();
+                return;
+            }
             using (var dialog = new FolderBrowserDialog { ShowNewFolderButton = false, Description = action.Text })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -385,18 +444,34 @@ public sealed class WakeForm : Form
         }
         else
         {
-            WakePatch.Verify(root, address.Text);
+            string peer = address.Text;
+            if (remote != null) await Task.Run(() => WakePatch.VerifyFtp(remote.Endpoint, peer));
+            else WakePatch.Verify(root, peer);
             RenderStep();
         }
     }
 
-    void Advance()
+    async Task SendChecker()
+    {
+        await Task.Run(() => WakePatch.ExportCheckFtp(remote));
+        exported = true;
+        build = "";
+        RenderStep();
+    }
+
+    async Task Advance()
     {
         if (step == 0)
         {
-            if (!checkedCard) return;
+            if (!checkedCard) { await ConnectFtp(); return; }
             if (build.Length == 0)
             {
+                if (remote != null)
+                {
+                    if (exported) await ConnectFtp();
+                    else await SendChecker();
+                    return;
+                }
                 if (!exported) { WakePatch.ExportCheck(root); exported = true; }
                 ReadCard(root);
                 return;
@@ -404,6 +479,14 @@ public sealed class WakeForm : Form
             if (!WakePatch.Supported(build)) return;
             step = 1;
             RenderStep();
+            if (remote != null)
+            {
+                address.Items.Clear();
+                address.Items.AddRange(remote.Addresses);
+                if (address.Text == "" && remote.Addresses.Length == 1) address.Text = remote.Addresses[0];
+                address.Focus();
+                return;
+            }
             string saved = Path.Combine(root, "config/MissionControl/ble_last_device.bin");
             if (address.Text == "" && File.Exists(saved)) Import(saved);
         }
@@ -411,40 +494,63 @@ public sealed class WakeForm : Form
         {
             WakePatch.Parse(address.Text);
             confirm.Checked = false;
-            WakePatch.CheckInstallTarget(root);
-            installCompanion = WakePatch.NeedsCompanion(root);
+            if (remote != null) installCompanion = remote.InstallCompanion;
+            else
+            {
+                WakePatch.CheckInstallTarget(root);
+                installCompanion = WakePatch.NeedsCompanion(root);
+            }
             step = 2;
             RenderStep();
         }
         else if (step == 2 && confirm.Checked)
         {
-            backup = WakePatch.Install(root, address.Text, installCompanion);
+            string peer = address.Text;
+            backup = remote == null ? WakePatch.Install(root, peer, installCompanion)
+                : await Task.Run(() => WakePatch.InstallFtp(remote, peer));
             installed = true;
             step = 3;
             RenderStep();
         }
-        else if (step == 3) Close();
+        else if (step == 3) BeginInvoke(new Action(Close));
     }
 
-    void TryAction(Action operation)
+    async void TryAction(Func<Task> operation)
     {
-        try { operation(); }
+        if (busy) return;
+        bool network = (remote != null && (step == 2 || step == 3 || operation == SendChecker)) || (step == 0 && operation == Advance);
+        busy = true;
+        card.Enabled = back.Enabled = language.Enabled = false;
+        if (network)
+        {
+            UseWaitCursor = true;
+            EnableNext(false);
+            Message(T("Transferring data. Leave the DBI FTP server running.", "Идёт обмен данными. Не выключай FTP-сервер DBI."), false);
+        }
+        try { await operation(); }
         catch (Exception ex)
         {
-            if (step == 0) { checkedCard = false; RenderStep(); }
+            if (step == 0) { checkedCard = exported = false; remote = null; RenderStep(); }
             if (step == 2) confirm.Checked = false;
             Message(step == 1 && ex is FormatException ? T("Check the address or enter it manually.", "Проверь адрес или введи его вручную.")
+                : network ? T("Check the DBI address and FTP server. ", "Проверь адрес и FTP-сервер в DBI. ") + ex.Message
                 : T("Check the card and file. ", "Проверь карту и файл. ") + ex.Message, true);
+            if (step == 0) EnableNext(true);
             if (step == 3)
             {
                 title.Text = T("Check failed", "Проверка не пройдена");
-                body.Text = T("Reconnect the card and verify it again before booting. If the issue persists, restore the backup.",
+                body.Text = network ? T("Restart FTP in DBI and verify before rebooting.", "Запусти FTP в DBI и повтори проверку до перезагрузки.") : T("Reconnect the card and verify it again before booting. If the issue persists, restore the backup.",
                     "Подключи карту и повтори проверку перед запуском консоли. Если ошибка повторится, восстанови копию.");
                 caption.Text = T("Backup", "Резервная копия");
                 detail.Text = backup;
                 EnableNext(true);
             }
             if (step == 2) MessageBox.Show(this, ex.Message, T("Do not reboot. Restore your backup.", "Не перезагружай консоль. Восстанови копию."), MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            busy = UseWaitCursor = false;
+            card.Enabled = back.Enabled = language.Enabled = true;
         }
     }
 

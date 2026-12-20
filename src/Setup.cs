@@ -85,10 +85,15 @@ public static partial class WakePatch
     {
         string path = Path.Combine(root, Companion);
         if (!File.Exists(path)) return true;
+        return Overlaps(File.ReadAllBytes(path), path);
+    }
+
+    static bool Overlaps(byte[] bytes, string path)
+    {
         var wake = ReadRanges(Resource("template", TemplateHash));
         try
         {
-            return ReadRanges(File.ReadAllBytes(path)).Any(a =>
+            return ReadRanges(bytes).Any(a =>
                 wake.Any(b => a.Item1 < b.Item2 && b.Item1 < a.Item2));
         }
         catch (InvalidDataException) { throw new InvalidDataException(path); }

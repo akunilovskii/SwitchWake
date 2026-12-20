@@ -8,7 +8,7 @@ $checkout = Join-Path $output 'MissionControl'
 $module = Join-Path $output 'mc-wake-buildid.nsp'
 $template = Join-Path $output 'wake.template'
 $application = Join-Path $output 'SwitchWake.exe'
-if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.2.1.exe' }
+if ($Versioned) { $application = Join-Path $output 'SwitchWake-0.3.0.exe' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $core = Join-Path $src 'WakePatch.cs'
 $form = Join-Path $src 'WakeForm.cs'
@@ -56,6 +56,6 @@ if (!(Test-Path -LiteralPath $companion)) {
 }
 if ([WakePatch]::Digest([IO.File]::ReadAllBytes($companion)) -ne [WakePatch]::BundledHash) { throw 'Bad bundled patch' }
 [Artwork]::WriteIcon($icon)
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/resource:$companion,companion" "/win32icon:$icon" $core $form $art $setup
+& $compiler /nologo /codepage:65001 /target:winexe /optimize+ /platform:anycpu /warnaserror+ "/out:$application" "/resource:$template,template" "/resource:$module,module" "/resource:$check,check" "/resource:$companion,companion" "/win32icon:$icon" $core $form $art $setup (Join-Path $src 'DbiFtp.cs') (Join-Path $src 'FtpSetup.cs')
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Get-FileHash -LiteralPath $application
