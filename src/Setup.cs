@@ -7,6 +7,8 @@ using System.Text.RegularExpressions;
 
 public static partial class WakePatch
 {
+    public const string Bluetooth23 = "064521C83399E09105D9A190688BF8B8C2C7F17C";
+    public const string Companion23Hash = "6e047055435c0f48991b50beeeaf652c748a5104ea557fd3222b44e4b414ffec";
     const string Settings = "config/MissionControl/missioncontrol.ini";
     const string CheckFile = "switch/SwitchWakeCheck.nro";
     const string Report = "switch/SwitchWake.build";
@@ -32,6 +34,24 @@ public static partial class WakePatch
         if (!File.Exists(Path.Combine(root, Module))) throw new FileNotFoundException(Path.Combine(root, Module));
         string flag = Path.Combine(root, Path.GetDirectoryName(Module), "flags/boot2.flag");
         if (!File.Exists(flag)) throw new FileNotFoundException(flag);
+    }
+
+    public static bool IsBluetooth23(string id)
+    {
+        return id == Bluetooth23.PadRight(64, '0');
+    }
+
+    public static bool HasCompanion23(string root)
+    {
+        string path = Path.Combine(root, Patches, "bluetooth_patches", Bluetooth23 + ".ips");
+        return File.Exists(path) && new FileInfo(path).Length == 1093 && Digest(File.ReadAllBytes(path)) == Companion23Hash;
+    }
+
+    // A companion file identifies the installed patch set, never the active Bluetooth module.
+    public static void CheckInstallTarget(string root)
+    {
+        CheckCard(root);
+        if (!Supported(ReadBuild(root))) throw new InvalidDataException(Report);
         string companion = Path.GetFullPath(Path.Combine(root, Companion));
         if (Digest(File.ReadAllBytes(companion)) != CompanionHash) throw new InvalidDataException(companion);
         foreach (string directory in Directory.GetDirectories(Path.GetFullPath(Path.Combine(root, Patches))))
@@ -88,8 +108,7 @@ public static partial class WakePatch
 
     public static string Install(string root, string address)
     {
-        CheckCard(root);
-        if (!Supported(ReadBuild(root))) throw new InvalidDataException(Report);
+        CheckInstallTarget(root);
         var peer = Parse(address);
         var files = new Dictionary<string, byte[]> {
             { Peer, peer }, { Patch, Encode(Resource("template", TemplateHash), peer) },
@@ -125,8 +144,7 @@ public static partial class WakePatch
 
     public static void Verify(string root, string address)
     {
-        CheckCard(root);
-        if (!Supported(ReadBuild(root))) throw new InvalidDataException(Report);
+        CheckInstallTarget(root);
         CheckConfig(root);
         var peer = Parse(address);
         ProcessFile(root, Peer, peer, true);

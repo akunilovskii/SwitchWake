@@ -23,6 +23,7 @@ public sealed class WakeForm : Form
     bool russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
     int step;
     string root = "", build = "", backup = "";
+    bool companion23;
     bool checkedCard, exported, installed;
 
     sealed class Canvas : Panel
@@ -250,6 +251,15 @@ public sealed class WakeForm : Form
                     : T("First, save SwitchWake Check to your card. It reads the active Bluetooth build on the Switch. MissionControl stays unchanged.",
                     "Сначала запиши на карту SwitchWake Check. Он определит сборку Bluetooth на консоли. Файлы MissionControl останутся без изменений."), false);
             }
+            else if (WakePatch.IsBluetooth23(build))
+            {
+                caption.Text = T("Bluetooth detected", "Сборка Bluetooth определена");
+                detail.Text = "Horizon 23.x  /  " + (companion23
+                    ? T("Stock patch verified", "Штатный патч проверен")
+                    : T("Stock patch not verified", "Штатный патч не подтверждён"));
+                Message(T("No wake profile for this build yet. MissionControl was left unchanged. Bluetooth ID ",
+                    "Для этой сборки пока нет патча пробуждения. MissionControl оставлен без изменений. Bluetooth ID ") + build.Substring(0, 40), true);
+            }
             else if (!WakePatch.Supported(build))
                 Message(T("No compatible wake patch. Installation stopped. Bluetooth build ", "Для этой сборки пока нет патча. Установка остановлена. Bluetooth ID ") + build.Substring(0,40), true);
             else Message(T("Bluetooth build supported. Run SwitchWake Check again after any system update.",
@@ -297,6 +307,8 @@ public sealed class WakeForm : Form
         WakePatch.CheckCard(path);
         root = path;
         build = WakePatch.ReadBuild(path);
+        companion23 = WakePatch.IsBluetooth23(build) && WakePatch.HasCompanion23(path);
+        if (WakePatch.Supported(build)) WakePatch.CheckInstallTarget(path);
         checkedCard = true;
         RenderStep();
     }

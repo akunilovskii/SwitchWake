@@ -10,7 +10,7 @@ This guide covers the 0.2 wizard. If you downloaded 0.1.0, follow [its own setup
 
 You need an original-generation Switch with Atmosphère, Homebrew Menu and a working [MissionControl 0.16.2 installation](https://github.com/ndeadly/MissionControl/releases/tag/v0.16.2). SwitchWake replaces its module with a modified build of [Steklorez's fork](https://github.com/Steklorez/MissionControl/tree/152dd872986a048cc9fc2c7eb03ca34a897958e6). Controller support may differ.
 
-The app checks the running Bluetooth module. There is one wake profile for build `532B667232B3992A0A3D007AA85E4944C4138D15`, known from Horizon 20.1.0. **Horizon 23.6.0 has no supported wake profile yet.** Stock MissionControl includes patches for multiple versions, so a matching file on the SD card cannot identify the running build.
+The app checks the running Bluetooth module. There is one wake profile for build `532B667232B3992A0A3D007AA85E4944C4138D15`, known from Horizon 20.1.0. The checker recognizes the 23.x Bluetooth build and verifies its stock MissionControl patch independently of the 20.1.0 files. **Horizon 23.6.0 has no supported wake profile yet.** Stock MissionControl includes patches for multiple versions, so a matching file on the SD card cannot identify the running build.
 
 The original method worked on a docked Switch with an 8BitDo Ultimate 2 Wireless. The wizard and console checks still need hardware testing. Choose one controller that advertises over BLE with a stable public address and accepts connections from the Switch. A USB receiver, random addresses and Bluetooth Classic alone cannot wake the console with this method. In-game support is separate.
 
