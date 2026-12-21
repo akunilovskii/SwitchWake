@@ -4,7 +4,24 @@ The Windows executable contains SwitchWake Check, a standalone SwitchWake sysmod
 
 The template is specific to Bluetooth build `532B667232B3992A0A3D007AA85E4944C4138D15`. The host instruction offsets, HCD download layout, and radio handlers depend on that build. Changing the filename does not port the patch.
 
-## Build on Windows
+## Build the Switch app on Windows
+
+Install Git and Docker Desktop with Linux containers. Use Windows PowerShell with .NET Framework 4.8 for the icon and archive. No console firmware, keys or controller address go into the build.
+
+```powershell
+powershell.exe -NoProfile -File .\Build-Switch.ps1
+powershell.exe -NoProfile -File .\Test-Switch.ps1 -Store
+```
+
+The build uses the same pinned image as the Windows project. It rebuilds the boot module and neutral IPS, checks both SHA-256 hashes, runs the native tests with address and undefined-behavior sanitizers and links the resources into the NRO. The UI uses FreeType with the console's shared font. The controller and touchscreen operate the same setup flow. The Windows installer is independent.
+
+The release files are `build/native/switch/SwitchWake/SwitchWake.nro`, `build/native/SwitchWake-0.5.0.zip` and `build/native/icon.png`. The archive contains only the NRO. The boot module, address and patch are deployed through the app after confirmation.
+
+For a store update, check the asset URLs and version in [pkgbuild.json](store/SwitchWake/pkgbuild.json). The optional `-Store` check fetches [Spinarak](https://github.com/fortheusers/spinarak/tree/5c2497261d42dbac0ba64ee298a1ee6d1d7c0d0b) by commit, verifies its SHA-256, then packages local assets in an isolated container without network access. Check the uploaded files before submitting the metadata to [Homebrew App Store](https://hb-app.store/submit-or-request). Store updates do not touch user configuration.
+
+The scanner reads MissionControl's forwarded scan reports and keeps only public addresses. It never pairs devices or changes the system's list of scan conditions. Scanning temporarily turns off filtering and requests that it be restored on exit. Other BLE activity can interfere. Test discovery both before first installation and with a running module, including cancellation and HOME. Use a spare SD or a verified backup for installation and removal tests. On a fresh boot, verify two wake cycles and that other controllers cannot wake the console.
+
+## Build the Windows app
 
 Install Git, Docker Desktop with Linux containers, and .NET Framework 4.8 with the 64-bit C# compiler. Run from the repository root in Windows PowerShell.
 

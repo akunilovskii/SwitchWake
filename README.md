@@ -1,14 +1,14 @@
-# SwitchWake 0.4.9
+# SwitchWake
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
-**Experimental.** The Windows wizard installs a separate sysmodule for waking an original-generation Nintendo Switch with a BLE controller. SwitchWake 0.4.9 woke one console three times in a row with an 8BitDo Ultimate 2 Wireless in BLE mode, Horizon 20.1.0 and stock MissionControl 0.16.2. Other controllers and simultaneous BLE connections still need testing.
+**Wake your Nintendo Switch with a Bluetooth LE controller.** The experimental 0.5.0 setup app runs on the console and uses the same wake module as the Windows wizard. SwitchWake 0.4.9 woke one console three times in a row with an 8BitDo Ultimate 2 Wireless in BLE mode, Horizon 20.1.0 and stock MissionControl 0.16.2. Other controllers and simultaneous BLE connections still need testing.
 
 Back up the card first and make sure you can access it through a reader or Hekate if the console fails to start.
 
-[Download SwitchWake 0.4.9 for Windows](https://github.com/akunilovskii/SwitchWake/releases/download/v0.4.9/SwitchWake.exe) · [Release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.4.9)
+[Switch releases](https://github.com/akunilovskii/SwitchWake/releases) · [Download SwitchWake 0.4.9 for Windows](https://github.com/akunilovskii/SwitchWake/releases/download/v0.4.9/SwitchWake.exe) · [Release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.4.9)
 
-Run the single executable on Windows. You only need FTP during setup if you choose Wi-Fi. The console can wake without a background FTP server. No Python installation is required.
+You can set up wake directly on the console without a computer, phone or background FTP service. Neither version needs a Python runtime.
 
 ## Requirements
 
@@ -17,7 +17,28 @@ Run the single executable on Windows. You only need FTP during setup if you choo
 - A controller that advertises with a stable public BLE address and accepts connections on power-up. A USB receiver alone cannot wake the console.
 - If you used a version before 0.4, restore stock MissionControl and remove the earlier wake files using that version's instructions first.
 
-## Setup
+## On the Switch
+
+Extract `SwitchWake-0.5.0.zip` from Releases to the SD root. If Kefir Hub has a Custom Link option, you can also enter the direct NRO download link. Open **SwitchWake** from Sphaira or Kefir Hub. Downloading the app alone leaves system startup unchanged.
+
+1. Turn off the controller. Enable Bluetooth on the console and close the pairing screen. Launch **SwitchWake**. It checks the running Bluetooth build and MissionControl. An existing Windows setup appears automatically. You can leave it as is.
+2. Select **Find controller** and turn the controller on in Bluetooth mode near the console. On the 8BitDo Ultimate 2 Wireless, press HOME. Wait up to 16 seconds or select **Show results** once the controller appears.
+3. Select your controller, check its address and choose **Set up wake**. Only this last step writes files. The wizard verifies the installation and shows the backup location.
+4. Save your game and restart with the controller off. Wait three minutes. Press POWER to put the console to sleep, wait for the dock light to go out and turn the controller on in Bluetooth mode.
+
+Use the D-pad or stick to move, A to select, B to go back, X to change language and + to exit. You can tap the screen and swipe through long lists.
+
+Only public BLE addresses appear in the list. An advertised name alone does not prove compatibility. For identical controllers, turn on only the one you want to use. If no device appears, disconnect it from other devices and try again. You can also select **Enter BLE address**. See the Android instructions below.
+
+### Manage wake
+
+- **Change controller** starts a new search. Back out before confirming to keep the existing setup.
+- **Disable wake** takes the Bluetooth patch and boot flag out of service. The app keeps your address so you can re-enable wake without scanning. Re-enable wake before using the Windows wizard.
+- **Remove SwitchWake** moves the module, its patch and recognized settings to a backup. Do this first, reboot, then remove the app itself. Deleting the NRO alone leaves the module active.
+
+Restart after any change. An app update replaces only `sdmc:/switch/SwitchWake/SwitchWake.nro`.
+
+## Setup from Windows
 
 1. Start the DBI FTP server on the Switch. Enter its IP and port in the **0.4.9** wizard and click **Connect via FTP**. Use the same trusted network on both devices. Anonymous IPv4 FTP is unencrypted and must expose the SD root. After a successful connection, the wizard saves only the IP and port in `SwitchWake.ftp.txt` beside the executable. It fills in the address on startup without connecting automatically. Alternatively, choose the SD drive in a card reader.
 2. Click **Continue**. The module checks the running Bluetooth build at boot. For an optional check over FTP, open **Diagnostics** in the sidebar. Close it at any time between transfers to return to setup without reading a result.
