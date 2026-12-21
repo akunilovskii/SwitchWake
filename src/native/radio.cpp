@@ -24,24 +24,52 @@ Runtime queryRuntime() {
     return out;
 }
 
-static Problem radioAvailable(Result& rc) {
-    rc = btmInitialize();
-    if (R_FAILED(rc)) return Problem::Bluetooth;
-    BtmState state{};
-    rc = btmGetState(&state);
-    bool on = state == BtmState_Working;
-    if (R_SUCCEEDED(rc) && state == BtmState_Initialized) {
-        rc = btmsysInitialize();
-        if (R_SUCCEEDED(rc)) {
-            rc = btmsysGetRadioOnOff(&on);
-            btmsysExit();
-        }
+static Result radioSwitch(bool& on) {
+    Result rc = btmsysInitialize();
+    if (R_SUCCEEDED(rc)) {
+        rc = btmsysGetRadioOnOff(&on);
+        btmsysExit();
+        if (R_SUCCEEDED(rc)) return rc;
     }
+    // A running sysmodule may hold the last btm:sys session. Read the user's
+    // Bluetooth setting as a fallback. Never change airplane mode or power.
+    rc = setsysInitialize();
+    if (R_SUCCEEDED(rc)) {
+        rc = setsysGetBluetoothEnableFlag(&on);
+        setsysExit();
+    }
+    return rc;
+}
+
+static Problem radioAvailable(Result& rc) {
+    BtmState state{};
     BtdrvBleConnectionInfo links[4]{};
     u8 count = 0;
-    if (R_SUCCEEDED(rc) && on) rc = btmBleGetConnectionState(links, 4, &count);
-    btmExit();
-    if (R_FAILED(rc) || !on) return Problem::Bluetooth;
+    bool knownState = false;
+    bool checkedLinks = false;
+    rc = btmInitialize();
+    if (R_SUCCEEDED(rc)) {
+        knownState = R_SUCCEEDED(btmGetState(&state));
+        checkedLinks = R_SUCCEEDED(btmBleGetConnectionState(links, 4, &count));
+        btmExit();
+    }
+    if (knownState && (state == BtmState_RadioOff || state == BtmState_RadioOffMinorSlept ||
+                       state == BtmState_RadioOffSlept)) return Problem::Bluetooth;
+    if (!knownState || state != BtmState_Working) {
+        bool on = false;
+        rc = radioSwitch(on);
+        if (R_FAILED(rc)) return Problem::RadioQuery;
+        if (!on) return Problem::Bluetooth;
+    }
+    if (!checkedLinks) {
+        // btm:u is the applet-facing interface and uses the caller's resource ID.
+        rc = btmuInitialize();
+        if (R_SUCCEEDED(rc)) {
+            rc = btmuBleGetConnectionState(links, 4, &count);
+            btmuExit();
+        }
+        if (R_FAILED(rc)) return Problem::LinkQuery;
+    }
     return count ? Problem::Busy : Problem::None;
 }
 

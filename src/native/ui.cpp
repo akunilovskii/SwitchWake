@@ -37,6 +37,12 @@ std::string View::help(Problem problem) const {
     case Problem::Bluetooth:
         return t("Enable Bluetooth, close the pairing screen and try again once the console is ready.",
                  "Включи Bluetooth и закрой экран сопряжения. Дождись загрузки консоли и повтори поиск.");
+    case Problem::RadioQuery:
+        return t("Could not read Bluetooth power. Try again from full application mode or enter the address.",
+                 "Не удалось проверить состояние Bluetooth. Запусти мастер через игру с зажатой R или введи адрес.");
+    case Problem::LinkQuery:
+        return t("Could not check active BLE connections. Retry or enter the address manually.",
+                 "Не удалось проверить активные BLE-соединения. Повтори поиск или введи адрес вручную.");
     case Problem::Busy:
         return t("A BLE device is already connected. Disconnect it before scanning.",
                  "Есть активное BLE-соединение. Отключи устройство перед поиском.");
@@ -123,7 +129,7 @@ std::vector<Row> View::rows() const {
         add(Choice::Reboot,t("Restart now","Перезагрузить сейчас"),"",true);
         break;
     case Page::Failure:
-        if (problem == Problem::Scan) {
+        if (problem == Problem::Scan || problem == Problem::RadioQuery || problem == Problem::LinkQuery) {
             add(Choice::Search,t("Try again","Повторить поиск"));
             manual();
         } else if (problem == Problem::InvalidAddress) manual();
@@ -146,10 +152,10 @@ std::string View::heading() const {
         if (state.issue != Problem::None) return t("Compatibility","Совместимость");
         if (managed()) return t("My controller","Мой геймпад");
         [[fallthrough]];
-    case Page::Prepare: return t("Step 1 of 3","Шаг 1 из 3");
+    case Page::Prepare: return t("Bluetooth controller","Bluetooth-геймпад");
     case Page::Scan:
-    case Page::List: return t("Step 2 of 3","Шаг 2 из 3");
-    case Page::Review: return t("Step 3 of 3","Шаг 3 из 3");
+    case Page::List: return t("Bluetooth LE","Bluetooth LE");
+    case Page::Review: return t("Confirm controller","Проверка геймпада");
     case Page::Failure: return t("Check required","Нужна проверка");
     case Page::Done: return t("Files verified","Файлы проверены");
     default: return t("Confirmation","Подтверждение");

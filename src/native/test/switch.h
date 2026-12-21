@@ -30,7 +30,7 @@ struct BtdrvBleEventInfo {
 };
 
 enum BtdrvBleEventType { BtdrvBleEventType_ScanResult = 6 };
-enum BtmState { BtmState_Initialized = 6, BtmState_Working = 7 };
+enum BtmState { BtmState_RadioOff=1, BtmState_RadioOffMinorSlept=3, BtmState_RadioOffSlept=5, BtmState_Initialized = 6, BtmState_Working = 7 };
 enum { AppletFocusHandlingMode_NoSuspend, AppletFocusHandlingMode_SuspendHomeSleep,
        AppletFocusState_InFocus, AppletFocusState_Background };
 
@@ -38,6 +38,7 @@ struct Mock {
     bool on = true, linked = false, focused = true, filter = true, event = false, driver = false;
     bool noSuspend = false, mission = true, running = true;
     Result enableError = 0, scanError = 0, stopError = 0, getError = 0, queryError = 0;
+    Result btmError = 0, sysError = 0, settingsError = 0, userError = 0;
     unsigned starts = 0, stops = 0, enables = 0;
     u64 ticks = 0;
     std::deque<BtdrvBleEventInfo> queue;
@@ -60,10 +61,10 @@ inline Result ldrDmntGetProcessModuleInfo(u64 pid, LoaderModuleInfo* modules, un
     modules[1].build_id[0] = 0x53;
     return 0;
 }
-inline Result btmInitialize(){return 0;}
+inline Result btmInitialize(){return mock.btmError;}
 inline void btmExit(){}
 inline Result btmGetState(BtmState* state){*state = BtmState_Initialized; return 0;}
-inline Result btmsysInitialize(){return 0;}
+inline Result btmsysInitialize(){return mock.sysError;}
 inline void btmsysExit(){}
 inline Result btmsysGetRadioOnOff(bool* value){*value = mock.on; return 0;}
 inline Result btmBleGetConnectionState(BtdrvBleConnectionInfo*, u8, u8* used){*used = mock.linked; return 0;}
@@ -87,3 +88,10 @@ inline Result btdrvGetBleManagedEventInfo(void* data, size_t length, BtdrvBleEve
     mock.queue.pop_front();
     return 0;
 }
+
+inline Result setsysInitialize() {return mock.settingsError;}
+inline void setsysExit() {}
+inline Result setsysGetBluetoothEnableFlag(bool* out) {*out = mock.on; return 0;}
+inline Result btmuInitialize() {return mock.userError;}
+inline void btmuExit() {}
+inline Result btmuBleGetConnectionState(BtdrvBleConnectionInfo*, u8, u8* used) {*used = mock.linked; return 0;}

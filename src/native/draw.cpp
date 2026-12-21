@@ -201,11 +201,6 @@ std::vector<Hit> render(Canvas& c, uint32_t* pixels, unsigned stride, const View
     hits.push_back({38,628,154,54,Choice::Language,-1});
     const bool warning=v.page==Page::Failure || (v.page==Page::Home && v.state.issue!=Problem::None);
     c.label(Left,72,v.heading(),23,warning ? Red : Teal,true);
-    if ((v.page==Page::Home && !v.managed() && !warning) || v.page==Page::Prepare ||
-        v.page==Page::Scan || v.page==Page::List || v.page==Page::Review) {
-        int step=(v.page==Page::Scan || v.page==Page::List)?2:v.page==Page::Review?3:1;
-        for (int n=0;n<3;++n) c.rect(Right-155+54*n,57,47,8,4,n<step?Teal:Rule);
-    }
     c.label(Left,142,v.title(),44,Ink,true,Span);
     int bottom=c.paragraph(Left,192,v.instructions(),24,Span,33,Muted);
     int rowY=std::max(270,bottom+10);
@@ -249,8 +244,11 @@ std::vector<Hit> render(Canvas& c, uint32_t* pixels, unsigned stride, const View
     int visible=std::max(1,std::min(count,(630-rowY)/83));
     int top=std::clamp(v.selected-visible+1,0,count-visible);
     if (count>visible) {
-        auto fraction=std::to_string(v.selected+1)+" / "+std::to_string(count);
-        c.label(Right-c.width(fraction,20),rowY-13,fraction,20,Muted);
+        const int track = visible*83-10;
+        const int thumb = std::max(22,track*visible/count);
+        int offset = (track-thumb)*top/(count-visible);
+        c.rect(Right+15,rowY,5,track,2,Rule);
+        c.rect(Right+15,rowY+offset,5,thumb,2,Teal);
     }
     for (int i=top;i<top+visible;++i,rowY+=83) {
         const Row& row=rows[i];

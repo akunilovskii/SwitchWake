@@ -41,7 +41,7 @@ enum class Mode { Empty, Enabled, Disabled, Unknown };
 enum class Problem {
     None, Unsupported, CheckFailed, MissionControl, Companion, ConflictingPatch,
     ForeignFiles, Storage, Payload, Changed, Rollback, Bluetooth,
-    Busy, Scan, ScanStop, Keyboard, InvalidAddress, Power
+    Busy, RadioQuery, LinkQuery, Scan, ScanStop, Keyboard, InvalidAddress, Power
 };
 enum class Action { Install, Enable, Disable, Remove };
 struct State {
