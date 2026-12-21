@@ -2,13 +2,13 @@
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
-**Wake your Nintendo Switch with a Bluetooth LE controller.** SwitchWake 0.5.0 finds nearby controllers and sets up wake directly on the console. It includes the same 0.4.9 wake module as the Windows installer.
+**Wake your Nintendo Switch with a Bluetooth LE controller.** SwitchWake 0.5.1 finds nearby controllers and sets up wake directly on the console. It includes the same wake module as the Windows 0.4.10 installer.
 
-On a Switch running Horizon 20.1.0 and stock MissionControl 0.16.2, the app found an 8BitDo Ultimate 2 Wireless with the wake module already running. This controller woke the console three times in a row in BLE mode. First-time installation and rollback have been tested on a simulated SD card. Other controllers and simultaneous BLE connections still need testing.
+In tests with the previous 0.4.9 module on a Switch running Horizon 20.1.0 and stock MissionControl 0.16.2, the app found an 8BitDo Ultimate 2 Wireless with the wake module already running. This controller woke the console three times in a row in BLE mode. First-time installation and rollback have been tested on a simulated SD card. Other controllers and simultaneous BLE connections still need testing.
 
 Back up the card first and make sure you can access it through a reader or Hekate if the console fails to start.
 
-[Switch 0.5.0 (ZIP)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) · [Switch 0.5.0 (NRO)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) · [Release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.0) · [Windows 0.4.9](https://github.com/akunilovskii/SwitchWake/releases/download/v0.4.9/SwitchWake.exe)
+[Switch 0.5.1 (ZIP)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake-0.5.1.zip) · [Switch 0.5.1 (NRO)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.nro) · [Release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.1) · [Windows 0.4.10](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.exe)
 
 You can set up wake directly on the console without a computer, phone or background FTP service. Neither version needs a Python runtime.
 
@@ -23,7 +23,7 @@ You can set up wake directly on the console without a computer, phone or backgro
 
 The [Homebrew App Store submission](https://github.com/fortheusers/switch-hbas-repo/pull/1226) is under review. Until SwitchWake appears in the catalog, download it from GitHub.
 
-Extract the [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) to the SD root or save the [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) to `sdmc:/switch/SwitchWake/SwitchWake.nro`. If Kefir Hub offers **Custom Link**, paste the NRO link there instead. Open **SwitchWake** in Sphaira or Kefir Hub. Adding the app alone leaves system startup unchanged.
+Extract the [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake-0.5.1.zip) to the SD root or save the [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.nro) to `sdmc:/switch/SwitchWake/SwitchWake.nro`. If Kefir Hub offers **Custom Link**, paste the NRO link there instead. Open **SwitchWake** in Sphaira or Kefir Hub. Adding the app alone leaves system startup unchanged.
 
 1. Turn off the controller. Enable Bluetooth on the console and close the pairing screen. Launch **SwitchWake**. It checks the running Bluetooth build and MissionControl. An existing Windows setup appears automatically. You can leave it as is.
 2. Select **Find controller** and turn the controller on in Bluetooth mode near the console. On the 8BitDo Ultimate 2 Wireless, press HOME. Wait up to 16 seconds or select **Show results** once the controller appears.
@@ -44,7 +44,7 @@ Restart after any change. An app update replaces only `sdmc:/switch/SwitchWake/S
 
 ## Setup from Windows
 
-[Windows release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.4.9)
+[Windows release notes and SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.1)
 
 The Windows 0.4.10 wizard adds **Find Switch**. It checks for an FTP greeting on port 5000 without logging in. Discovery covers private IPv4 Wi-Fi and Ethernet connections with a gateway, limited to the local subnet and the first three octets of the PC's address. Enter the address manually if discovery misses the console, DBI uses another port or you have the 0.4.9 release.
 
@@ -61,7 +61,7 @@ Startup begins after 30 seconds. The module retries radio initialization every f
 
 If the status stays at `no-btm-client` or `client-lost`, restart with Bluetooth enabled and the controller off. Wait three minutes and check again.
 
-In the 0.5.1 test build, the sleep log records the last client event and its cycle. `confirmed` means a repeat registration and `recovered` means a successful registration after loss. After `invalidated` or `release-failed`, the module waits for the same client ID to register again. `event-read` indicates a missed callback.
+In 0.5.1, the sleep log records the last client event and its cycle. `confirmed` means a repeat registration and `recovered` means a successful registration after loss. After `invalidated` or `release-failed`, the module waits for the same client ID to register again. `event-read` indicates a missed callback.
 
 SwitchWake selects the last confirmed GATT client from the current Bluetooth startup. It skips arming while a BLE connection is active. It checks Bluetooth as sleep starts and retries a rejected request at the final sleep stage.
 

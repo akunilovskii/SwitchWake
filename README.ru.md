@@ -2,15 +2,15 @@
 
 [English](README.md) · [Установка с ИИ-агентом](INSTALL-WITH-AI.md) · [Сборка](BUILDING.md)
 
-**Пробуждение Nintendo Switch с Bluetooth-геймпада.** Мастер SwitchWake 0.5.0 ищет геймпады поблизости и настраивает пробуждение прямо на консоли. Внутри тот же модуль 0.4.9, что и в установщике для Windows.
+**Пробуждение Nintendo Switch с Bluetooth-геймпада.** Мастер SwitchWake 0.5.1 ищет геймпады поблизости и настраивает пробуждение прямо на консоли. Внутри тот же модуль, что и в установщике для Windows 0.4.10.
 
-На Switch с Horizon 20.1.0 и штатным MissionControl 0.16.2 мастер нашёл 8BitDo Ultimate 2 Wireless при уже запущенном модуле. В режиме BLE этот геймпад разбудил консоль три раза подряд. Первую установку и откат проверили на имитации SD-карты. Другие геймпады и одновременная работа с несколькими BLE-устройствами пока не проверены.
+В тестах с предыдущим модулем 0.4.9 на Switch с Horizon 20.1.0 и штатным MissionControl 0.16.2 мастер нашёл 8BitDo Ultimate 2 Wireless при уже запущенном модуле. В режиме BLE этот геймпад разбудил консоль три раза подряд. Первую установку и откат проверили на имитации SD-карты. Другие геймпады и одновременная работа с несколькими BLE-устройствами пока не проверены.
 
 До установки сохрани копию карты на ПК и проверь, что сможешь открыть её через картридер или Hekate, если консоль не загрузится.
 
 SwitchWake запускается отдельным процессом. Штатный [MissionControl](https://github.com/ndeadly/MissionControl) должен работать, поскольку он передаёт события BLE. Мастер не заменяет его модуль, настройки или патчи. Файлы Atmosphère и Kefir также остаются прежними. При загрузке отдельный IPS меняет работу драйвера Bluetooth в памяти.
 
-[Switch 0.5.0 (ZIP)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) · [Switch 0.5.0 (NRO)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) · [Описание выпуска и SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.0) · [Windows 0.4.9](https://github.com/akunilovskii/SwitchWake/releases/download/v0.4.9/SwitchWake.exe)
+[Switch 0.5.1 (ZIP)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake-0.5.1.zip) · [Switch 0.5.1 (NRO)](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.nro) · [Описание выпуска и SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.1) · [Windows 0.4.10](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.exe)
 
 Для настройки на консоли не нужны ПК, телефон и фоновый FTP. Приложение для Windows остаётся доступно отдельно. Обе версии работают без Python.
 
@@ -24,7 +24,7 @@ SwitchWake запускается отдельным процессом. Шта�
 
 [Заявка в Homebrew App Store](https://github.com/fortheusers/switch-hbas-repo/pull/1226) пока на рассмотрении. До появления SwitchWake в каталоге скачай мастер с GitHub.
 
-Распакуй [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) в корень SD-карты или сохрани [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) по пути `sdmc:/switch/SwitchWake/SwitchWake.nro`. Если в Kefir Hub есть пункт **Custom Link**, можно вставить туда ссылку на NRO. Открой **SwitchWake** в Sphaira или Kefir Hub. Само добавление мастера не меняет загрузку системы.
+Распакуй [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake-0.5.1.zip) в корень SD-карты или сохрани [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.1/SwitchWake.nro) по пути `sdmc:/switch/SwitchWake/SwitchWake.nro`. Если в Kefir Hub есть пункт **Custom Link**, можно вставить туда ссылку на NRO. Открой **SwitchWake** в Sphaira или Kefir Hub. Само добавление мастера не меняет загрузку системы.
 
 1. Выключи геймпад. Оставь Bluetooth на Switch включённым. Закрой экран сопряжения и запусти **SwitchWake**. Он проверит запущенный драйвер Bluetooth и MissionControl. Если геймпад уже настроен через Windows, мастер покажет его адрес. Повторная установка не нужна.
 2. Нажми **Найти геймпад**. Включи геймпад рядом с консолью в режиме Bluetooth. Для 8BitDo Ultimate 2 Wireless нажми HOME. Поиск длится до 16 секунд. Если устройство уже появилось, нажми **Показать результаты**.
@@ -45,7 +45,7 @@ SwitchWake запускается отдельным процессом. Шта�
 
 ## Установка с Windows через DBI
 
-[Описание выпуска для Windows и SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.4.9)
+[Описание выпуска для Windows и SHA-256](https://github.com/akunilovskii/SwitchWake/releases/tag/v0.5.1)
 
 В Windows-мастере 0.4.10 есть кнопка **Найти Switch**. Она ищет FTP на порту 5000 в локальном сегменте Wi-Fi или Ethernet с частным IPv4-адресом и шлюзом. Поиск ограничен подсетью ПК и адресами с теми же первыми тремя числами. Он проверяет приветствие FTP без входа на сервер. Если консоль не появилась, у неё другой порт или ты используешь выпуск 0.4.9, введи адрес вручную.
 
@@ -75,7 +75,7 @@ SwitchWake запускается отдельным процессом. Шта�
 - `unsupported-or-missing-service` означает, что модуль не подтвердил сборку Bluetooth или не нашёл MissionControl.
 - Через 30 секунд после загрузки модуль начинает проверку Bluetooth. При временной ошибке он повторяет попытку каждые пять секунд в течение двух минут. Журнал `sdmc:/config/SwitchWake/startup.log` содержит номер попытки, этап и код ответа. Для `radio-state` поле `detail` показывает состояние Bluetooth, для `ble-busy` число активных BLE-соединений.
 - После `radio-ready` модуль наблюдает за регистрациями не менее шести секунд. Строка `selected` показывает номер последнего подтверждённого системного клиента этой загрузки. При `no-btm-client` или `client-lost` модуль не отправляет запросы. Если статус сохраняется, перезагрузи консоль с включённым Bluetooth и выключенным геймпадом. Подожди три минуты и проверь статус ещё раз.
-- Тестовая сборка 0.5.1 ведёт в журнале сна строку `client-event`. Значение `confirmed` означает повторное подтверждение клиента, `recovered` означает восстановление после потери. При `invalidated` или `release-failed` модуль ждёт успешной регистрации с тем же номером. `event-read` указывает на ошибку чтения события. Номер цикла в этой строке относится к событию и может отличаться от текущего цикла.
+- Версия 0.5.1 ведёт в журнале сна строку `client-event`. Значение `confirmed` означает повторное подтверждение клиента, `recovered` означает восстановление после потери. При `invalidated` или `release-failed` модуль ждёт успешной регистрации с тем же номером. `event-read` указывает на ошибку чтения события. Номер цикла в этой строке относится к событию и может отличаться от текущего цикла.
 - При переходе в сон модуль проверяет, включён ли Bluetooth и есть ли активные BLE-соединения. Если драйвер отклонил запрос, модуль повторяет его на последнем этапе засыпания. После полного пробуждения журнал `sdmc:/config/SwitchWake/sleep.log` показывает последний цикл. Значение `connect=0x0` означает, что драйвер принял запрос. Строка `connection` показывает ответ по выбранному геймпаду. Оба журнала перезаписываются. При перезагрузке счётчик циклов обнуляется.
 - При активном BLE-соединении модуль пропускает подготовку пробуждения. На время сна и примерно на четыре секунды после пробуждения MissionControl направляет события BLE в SwitchWake. В этот период возможны перебои в работе других BLE-устройств.
 - Если статуса нет или появилась ошибка, запиши её вместе с версией системы. Не публикуй адрес геймпада или файлы карты.
