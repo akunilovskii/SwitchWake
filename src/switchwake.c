@@ -116,6 +116,13 @@ static Result redirect_ble(bool enable) {
 }
 
 #include "registration.h"
+static void save_sleep(const char *trace) {
+    FILE *file = fopen(CONFIG "sleep.log", "w");
+    if (!file) return;
+    fputs(trace, file);
+    fclose(file);
+}
+
 #include "wake_loop.h"
 
 int main(void) {
@@ -128,7 +135,7 @@ int main(void) {
     FILE *log = fopen(CONFIG "startup.log", "a");
     if (log) {
         fwrite(registration_log, 1, log_used, log);
-        fprintf(log, "selected=%u\n", (unsigned)client);
+        fprintf(log, "sleep-loop=2 selected=%u\n", (unsigned)client);
         fclose(log);
     }
     if (!selected) return 0;

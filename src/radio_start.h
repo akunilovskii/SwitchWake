@@ -4,17 +4,18 @@
 // state or connection count separately from the IPC result.
 static const char *radio_stage;
 static Result radio_result;
-static unsigned radio_detail;
+static unsigned radio_detail, radio_state, radio_links;
 
 static bool idle_radio(bool startup) {
     BtmState state;
     BtdrvBleConnectionInfo connections[4];
     u8 count = 0;
     radio_detail = 0;
+    radio_state = radio_links = UINT32_MAX;
     radio_stage = "btm-state";
     radio_result = btmGetState(&state);
     if (R_FAILED(radio_result)) return false;
-    radio_detail = state;
+    radio_state = radio_detail = state;
     radio_stage = "radio-state";
     if (state == BtmState_Initialized) {
         // Initialized is not proof that the user has enabled Bluetooth.
@@ -31,11 +32,13 @@ static bool idle_radio(bool startup) {
         radio_result = btmsysGetRadioOnOff(&on);
         if (R_FAILED(radio_result)) return false;
         if (!on) { radio_stage = "radio-off"; return false; }
-    } else if (state != BtmState_Working) return false;
+    } else if (state != BtmState_Working &&
+               (startup || (state != BtmState_MinorSlept && state != BtmState_Slept))) return false;
 
     radio_stage = "ble-connections";
     radio_result = btmBleGetConnectionState(connections, 4, &count);
     if (R_FAILED(radio_result)) return false;
+    radio_links = count;
     if (count) {
         radio_stage = "ble-busy";
         radio_detail = count;

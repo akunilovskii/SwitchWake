@@ -7,7 +7,7 @@
 
 typedef uint32_t Result, u32;
 typedef uint64_t u64;
-typedef enum { PscPmState_Awake, PscPmState_ReadySleep, PscPmState_ReadyShutdown } PscPmState;
+typedef enum { PscPmState_Awake, PscPmState_ReadyAwaken, PscPmState_ReadySleep, PscPmState_ReadySleepCritical, PscPmState_ReadyAwakenCritical, PscPmState_ReadyShutdown } PscPmState;
 typedef enum { BtdrvBleEventType_ClientRegistration, BtdrvBleEventType_ClientConnection } BtdrvBleEventType;
 typedef struct {
     struct { unsigned client_if, status, result; } client_registration;
@@ -34,13 +34,13 @@ static Result failure;
 static u64 now(void) { return ticks; }
 typedef uint8_t u8;
 typedef int BtdrvBleConnectionInfo;
-typedef enum { BtmState_RadioOff = 1, BtmState_Initialized = 6, BtmState_Working = 7 } BtmState;
+typedef enum { BtmState_RadioOff = 1, BtmState_MinorSlept = 2, BtmState_Slept = 4, BtmState_Initialized = 6, BtmState_Working = 7 } BtmState;
 static int ble;
 static unsigned attempts, driver_calls, event_calls, sleeps, enables;
 static bool always_off, radio_on;
 static Result btmInitialize(void) { return attempts == 0 ? 0x111 : 0; }
 static Result btmGetState(BtmState *state) {
-    *state = always_off ? BtmState_RadioOff : attempts == 1 ? BtmState_Initialized : BtmState_Working;
+    *state = op == 'M' ? BtmState_MinorSlept : op == 'Z' ? BtmState_Slept : always_off ? BtmState_RadioOff : attempts == 1 ? BtmState_Initialized : BtmState_Working;
     return 0;
 }
 static Result btmsysInitialize(void) { return 0; }
@@ -80,7 +80,8 @@ static Result advance(int *index, u64 timeout) {
 static Result pscPmModuleGetRequest(int *pm, PscPmState *state, u32 *flags) {
     (void)pm;
     *flags = 0;
-    *state = op == 'Q' ? PscPmState_ReadyShutdown : op == 'A' ? PscPmState_Awake : PscPmState_ReadySleep;
+    *state = op == 'I' ? PscPmState_ReadyAwaken : op == 'K' ? PscPmState_ReadySleepCritical :
+             op == 'W' ? PscPmState_ReadyAwakenCritical : op == 'Q' ? PscPmState_ReadyShutdown : op == 'A' ? PscPmState_Awake : PscPmState_ReadySleep;
     return 0;
 }
 static Result pscPmModuleAcknowledge(int *pm, PscPmState state) {
@@ -143,6 +144,8 @@ static Result redirect_ble(bool enable) {
     return 0;
 }
 
+static char saved[2048];
+static void save_sleep(const char *data) { strcpy(saved, data); }
 #include "wake_loop.h"
 
 static void simulate(const char *events, Result rc) {
@@ -172,6 +175,18 @@ int main(void) {
     registration_test("T", 0);
     registration_test("45RLT", 7);
     puts("Boot client selection, invalidation and missing-client tests passed.");
+    simulate("ISKWIATDQ", 0);
+    assert(opens == 1 && cancels == 1 && strstr(saved, "connect=0x0") && strstr(saved, "psc=4"));
+    simulate("MATDQ", 0);
+    assert(opens == 1 && strstr(saved, "btm=2"));
+    simulate("ZATDQ", 0);
+    assert(opens == 1 && strstr(saved, "btm=4"));
+    always_off = true;
+    simulate("ISKATQ", 0);
+    assert(!opens && !strcmp(status, "radio-state"));
+    always_off = false;
+    simulate("SKATQ", 5);
+    assert(opens == 2 && !pending);
     simulate("SATDSACTDQ", 0);
     assert(opens == 2 && cancels == 1 && closes == 1 && acks == 5);
     simulate("SXSATDQ", 0);
