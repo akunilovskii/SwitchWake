@@ -69,8 +69,8 @@ static void report(const char *stage, Result rc) { (void)rc; status = stage; }
 static Result advance(int *index, u64 timeout) {
     op = *script++;
     assert(op);
-    if (op == 'T') {
-        assert(timeout == 4 * SECOND);
+    if (op == 'T' || op == 'D') {
+        assert(timeout == (op == 'T' ? 4 * SECOND : SECOND / 4));
         ticks += timeout;
         return 99;
     }
@@ -91,9 +91,9 @@ static Result pscPmModuleAcknowledge(int *pm, PscPmState state) {
 }
 static Result btdrvGetBleManagedEventInfo(BtdrvBleEventInfo *info, size_t size, BtdrvBleEventType *type) {
     memset(info, 0, size);
-    *type = strchr("LR", op) ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
-    info->client_registration.client_if = op == 'R' ? 255 : 7;
-    info->client_registration.status = op == 'R' ? 0 : 1;
+    *type = strchr("LR45U", op) ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
+    info->client_registration.client_if = op == 'R' ? 255 : op == '4' ? 4 : strchr("5U", op) ? 5 : 7;
+    info->client_registration.status = strchr("RU", op) ? 0 : 1;
     info->client_registration.result = op == 'R' ? 0x37 : 0;
     info->client_connection.client_if = 7;
     info->client_connection.address = op == 'X' ? 13 : peer;
@@ -116,35 +116,31 @@ static Result btdrvDisconnectGattServer(u32 id) {
     return 0;
 }
 
-typedef struct { unsigned size; unsigned char uuid[16]; } BtdrvGattAttributeUuid;
-static unsigned requests, refusals, traces;
-static Result refusal;
-static void trace_request(unsigned attempt, const char *stage, Result rc, unsigned detail) {
-    assert(attempt == ++traces && !strcmp(stage, "register") && detail == 7);
-    assert(rc == (attempt <= refusals ? refusal : 0));
-}
-static Result btdrvRegisterGattClient(const BtdrvGattAttributeUuid *uuid) {
-    assert(uuid->size == 16);
-    ++requests;
-    return requests <= refusals ? refusal : 0;
-}
 static Result eventWait(int *event, u64 timeout) {
     assert(event == &ble && *script);
     op = *script++;
     ticks += op == 'T' ? timeout : 1000000;
     return op == 'T' ? 99 : 0;
 }
-static void trace_registration(bool sent, unsigned attempt, u32 result, unsigned id, unsigned status) {
-    assert(sent ? requests == attempt : requests < attempt);
-    assert(result ? id == 255 && !status : id == 7 && status == 1);
+static void trace_registration(u32 result, unsigned id, unsigned status) {
+    assert(!result || (id == 255 && !status));
 }
 #include "registration.h"
 
-static void registration_test(const char *events, unsigned calls, bool success) {
-    requests = client = traces = 0;
+static void registration_test(const char *events, unsigned expected) {
+    client = 0;
     script = events;
-    assert(register_client() == success);
-    assert(traces == calls && requests == calls && !*script && client == (success ? 7 : 0));
+    assert(select_client() == (expected != 0));
+    assert(!*script && client == expected);
+}
+
+static bool routed;
+static Result redirect_error;
+static Result redirect_ble(bool enable) {
+    assert(routed != enable);
+    if (enable && redirect_error) return redirect_error;
+    routed = enable;
+    return 0;
 }
 
 #include "wake_loop.h"
@@ -159,7 +155,7 @@ static void simulate(const char *events, Result rc) {
     script = events;
     failure = rc;
     run();
-    assert(!*script);
+    assert(!*script && !routed && !redirected);
 }
 
 int main(void) {
@@ -170,25 +166,22 @@ int main(void) {
     assert(start_radio() && attempts == 5 && sleeps == 4);
     assert(driver_calls == 1 && event_calls == 1 && enables == 2);
     puts("Radio startup retries, timeouts and diagnostic stages passed.");
-    registration_test("LLLLRRRRLLLLTLT", 1, true);
-    registration_test("TRTTLT", 2, true);
-    registration_test("TRTTRTTRT", 3, false);
-    refusal = 0x29e71;
-    refusals = 1;
-    registration_test("RRRLLTTLT", 2, true);
-    refusals = 3;
-    registration_test("RRRLLTTT", 3, false);
-    assert(!strcmp(status, "registration-error"));
-    refusal = 0x1234;
-    registration_test("T", 1, false);
-    refusals = 0;
-    registration_test("TT", 1, false);
-    registration_test("TLR", 1, false);
-    puts("Registration burst, transient rejection, persistent rejection, timeout and ambiguity passed.");
-    simulate("SATSACTQ", 0);
+    registration_test("RRR45T", 5);
+    registration_test("45UT", 0);
+    registration_test("RRRT", 0);
+    registration_test("T", 0);
+    registration_test("45RLT", 7);
+    puts("Boot client selection, invalidation and missing-client tests passed.");
+    simulate("SATDSACTDQ", 0);
     assert(opens == 2 && cancels == 1 && closes == 1 && acks == 5);
-    simulate("SXSATQ", 0);
+    simulate("SXSATDQ", 0);
     assert(opens == 1 && cancels == 1 && !closes);
+    simulate("SQ", 0);
+    assert(opens == 1 && cancels == 1);
+    redirect_error = 5;
+    simulate("SATQ", 0);
+    assert(!opens && !strcmp(status, "redirect-error"));
+    redirect_error = 0;
     simulate("SLATQ", 0);
     assert(!client && !cancels && !closes && !strcmp(status, "client-lost"));
     simulate("BATQ", 0);

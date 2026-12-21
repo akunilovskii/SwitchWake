@@ -13,11 +13,11 @@ powershell.exe -NoProfile -File .\Build.ps1
 powershell.exe -NoProfile -File .\Test.ps1
 ```
 
-Use -Versioned for the build and all tests to target SwitchWake-0.4.7.exe. Pass -RebuildModule to compile the module again and rerun the sleep-loop tests. The pinned Docker image supplies libnx, the compiler and Python for build-time syscall validation. The wizard and sysmodule need no Python runtime.
+Use -Versioned for the build and all tests to target SwitchWake-0.4.8.exe. Pass -RebuildModule to compile the module again and rerun the sleep-loop tests. The pinned Docker image supplies libnx, the compiler and Python for build-time syscall validation. The wizard and sysmodule need no Python runtime.
 
 ## Sources
 
-The module uses the [BLE event forwarding interface](https://github.com/ndeadly/MissionControl/blob/ae377e662e4801b4c363a3fd696f23f7958c8ff1/mc_mitm/source/bluetooth_mitm/bluetooth/bluetooth_ble.cpp) in stock MissionControl. It registers its own GATT client and subscribes to PSC. The registration event lacks a UUID, so simultaneous registrations and event delivery timing need hardware validation. The two legacy MissionControl patches are retained as source references only.
+The module uses the [BLE event forwarding interface](https://github.com/ndeadly/MissionControl/blob/ae377e662e4801b4c363a3fd696f23f7958c8ff1/mc_mitm/source/bluetooth_mitm/bluetooth/bluetooth_ble.cpp) in stock MissionControl. It observes BTM startup, selects the last successfully registered client and subscribes to PSC. It never registers or unregisters GATT clients. The shared client is not reserved. During the wake request MissionControl command 65005 redirects all BLE events until cleanup after resume. Concurrent BLE activity requires hardware validation. The two legacy MissionControl patches are retained as source references only.
 
 - The toolchain digest is in `Build.ps1`. The IPS layout in `src/radio/layout.txt` lists the code image, hexadecimal NSO destination before the header adjustment, hexadecimal source offset and decimal byte count. The assembler fills the address fields with zeros. Only the configured IPS belongs on the SD card.
 - The reference IPS in Build.ps1 is a verified test fixture only. The wizard cannot replace the installed MissionControl patch.

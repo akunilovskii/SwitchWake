@@ -101,19 +101,18 @@ static void report_probe(const char *stage, Result rc, unsigned detail, unsigned
 static char registration_log[2048];
 static size_t log_used;
 
-static void trace_request(unsigned attempt, const char *stage, Result rc, unsigned detail) {
+static void trace_registration(u32 result, unsigned id, unsigned status) {
     size_t space = sizeof(registration_log) - log_used;
     int length = snprintf(registration_log + log_used, space,
-        "request=%u stage=%s result=0x%x detail=%u\n", attempt, stage, (unsigned)rc, detail);
+        "btm result=0x%x client=%u status=%u\n", (unsigned)result, id, status);
     if (length > 0 && (size_t)length < space) log_used += length;
 }
 
-static void trace_registration(bool submitted, unsigned attempt, u32 result, unsigned id, unsigned status) {
-    size_t space = sizeof(registration_log) - log_used;
-    int length = snprintf(registration_log + log_used, space,
-        "%s attempt=%u result=0x%x client=%u status=%u\n",
-        submitted ? "reply" : "startup", attempt, (unsigned)result, id, status);
-    if (length > 0 && (size_t)length < space) log_used += length;
+// MissionControl's RedirectBleEvents keeps wake-only connection callbacks
+// away from BTM, which has no matching application request.
+static Result redirect_ble(bool enable) {
+    u8 value = enable;
+    return serviceDispatchIn(btdrvGetServiceSession(), 65005, value);
 }
 
 #include "registration.h"
@@ -125,13 +124,14 @@ int main(void) {
     if (!configured()) { report("invalid-config", 0); return 0; }
     if (!compatible()) { report("unsupported-or-missing-service", 0); return 0; }
     if (!start_radio()) return 0;
-    bool registered = register_client();
+    bool selected = select_client();
     FILE *log = fopen(CONFIG "startup.log", "a");
     if (log) {
         fwrite(registration_log, 1, log_used, log);
+        fprintf(log, "selected=%u\n", (unsigned)client);
         fclose(log);
     }
-    if (!registered) return 0;
+    if (!selected) return 0;
     const u32 deps[] = {PscPmModuleId_Fs, PscPmModuleId_Bluetooth, PscPmModuleId_Btm};
     Result rc = pscmInitialize();
     if (R_FAILED(rc)) { report("power-init", rc); return 0; }
