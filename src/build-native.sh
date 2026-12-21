@@ -8,7 +8,7 @@ cc="$DEVKITPRO/devkitA64/bin/aarch64-none-elf"
 bash /src/build-module.sh | base64 -d > boot.nsp
 cmp boot.nsp module.nsp
 bash /src/radio/assemble.sh | base64 -d > wake.template
-echo 'e4051a491069bc2778463fb059628307b4ffb834ec93aeb1de369a73a05cf711  module.nsp' | sha256sum -c - >&2
+echo 'cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949  module.nsp' | sha256sum -c - >&2
 echo '11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6  wake.template' | sha256sum -c - >&2
 common=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
 g++ "${common[@]}" -DWAKE_TEST -no-pie -fsanitize=address,undefined -g -O0 \
@@ -27,6 +27,6 @@ done
     /src/native/{model,storage,radio,ui,draw,main}.cpp module.nsp.o wake.template.o \
     -Wl,--gc-sections -L"$ports/lib" -L"$lib/lib" -Wl,--start-group \
     -lfreetype -lharfbuzz -lbz2 -lpng -lz -lnx -Wl,--end-group -o setup.elf
-"$tool/nacptool" --create "SwitchWake" "SwitchWake" "0.5.0" setup.nacp
+"$tool/nacptool" --create "SwitchWake" "SwitchWake" "0.5.1" setup.nacp
 "$tool/elf2nro" setup.elf SwitchWake.nro --nacp=setup.nacp --icon=/icon.jpg
 base64 -w0 SwitchWake.nro

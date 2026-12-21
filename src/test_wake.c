@@ -29,7 +29,7 @@ static u32 link;
 static u64 cleanup, ticks;
 static const char *script, *status;
 static char op;
-static Result failure;
+static Result failure, cancel_failure;
 
 static u64 now(void) { return ticks; }
 typedef uint8_t u8;
@@ -74,7 +74,7 @@ static Result advance(int *index, u64 timeout) {
         ticks += timeout;
         return 99;
     }
-    *index = strchr("CLX", op) != NULL;
+    *index = strchr("CLXNE4", op) != NULL;
     return 0;
 }
 static Result pscPmModuleGetRequest(int *pm, PscPmState *state, u32 *flags) {
@@ -92,9 +92,10 @@ static Result pscPmModuleAcknowledge(int *pm, PscPmState state) {
 }
 static Result btdrvGetBleManagedEventInfo(BtdrvBleEventInfo *info, size_t size, BtdrvBleEventType *type) {
     memset(info, 0, size);
-    *type = strchr("LR45U", op) ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
+    if (op == 'E') return 0xabc;
+    *type = strchr("LNR45U", op) ? BtdrvBleEventType_ClientRegistration : BtdrvBleEventType_ClientConnection;
     info->client_registration.client_if = op == 'R' ? 255 : op == '4' ? 4 : strchr("5U", op) ? 5 : 7;
-    info->client_registration.status = strchr("RU", op) ? 0 : 1;
+    info->client_registration.status = strchr("RNU", op) ? 0 : 1;
     info->client_registration.result = op == 'R' ? 0x37 : 0;
     info->client_connection.client_if = 7;
     info->client_connection.address = op == 'X' ? 13 : peer;
@@ -109,7 +110,7 @@ static Result btdrvConnectGattServer(int id, uint64_t address, bool direct, int 
 static Result btdrvCancelConnectGattServer(int id, uint64_t address, bool direct) {
     assert(id == 7 && address == peer && !direct);
     ++cancels;
-    return 0;
+    return cancel_failure;
 }
 static Result btdrvDisconnectGattServer(u32 id) {
     assert(id == 123);
@@ -197,7 +198,22 @@ int main(void) {
     simulate("SATQ", 0);
     assert(!opens && !strcmp(status, "redirect-error"));
     redirect_error = 0;
-    simulate("SLATQ", 0);
+    simulate("SLATDSATDSATDQ", 0);
+    assert(client == 7 && opens == 3 && cancels == 3 && strstr(saved, "client-event=confirmed"));
+    simulate("SEATDSATDQ", 0);
+    assert(client == 7 && opens == 2 && cancels == 2 && strstr(saved, "result=0xabc"));
+    simulate("SNAT4SATQ", 0);
+    assert(!client && !pending && opens == 1 && strstr(saved, "client-event=invalidated"));
+    simulate("SNATLSATDQ", 0);
+    assert(client == 7 && opens == 2 && cancels == 1 && strstr(saved, "client-event=recovered"));
+    cancel_failure = 8;
+    simulate("SATCDDQ", 0);
+    assert(client == 7 && closes == 1 && cancels == 1 && strstr(saved, "cancel-retry=0x8"));
+    simulate("SATDQ", 0);
+    assert(cancels == 2);
+    assert(!client && !pending && !strcmp(status,"release-error") && strstr(saved,"release-failed"));
+    cancel_failure = 0;
+    simulate("SNATQ", 0);
     assert(!client && !cancels && !closes && !strcmp(status, "client-lost"));
     simulate("BATQ", 0);
     assert(!opens && acks == 3 && !strcmp(status, "ble-busy"));

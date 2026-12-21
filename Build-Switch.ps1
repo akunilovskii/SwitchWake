@@ -30,7 +30,7 @@ if ([Text.Encoding]::ASCII.GetString($bytes,16,4) -ne 'NRO0') { throw 'Not an NR
 $nro = Join-Path $folder 'SwitchWake.nro'
 [IO.File]::WriteAllBytes($nro,$bytes)
 Add-Type -AssemblyName System.IO.Compression
-$zip = Join-Path $build 'SwitchWake-0.5.0.zip'
+$zip = Join-Path $build 'SwitchWake-0.5.1.zip'
 $file = [IO.File]::Open($zip,[IO.FileMode]::Create)
 try {
     $archive = [IO.Compression.ZipArchive]::new($file,[IO.Compression.ZipArchiveMode]::Create)

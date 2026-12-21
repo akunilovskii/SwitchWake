@@ -135,7 +135,7 @@ int main(void) {
     FILE *log = fopen(CONFIG "startup.log", "a");
     if (log) {
         fwrite(registration_log, 1, log_used, log);
-        fprintf(log, "sleep-loop=2 selected=%u\n", (unsigned)client);
+        fprintf(log, "sleep-loop=3 selected=%u\n", (unsigned)client);
         fclose(log);
     }
     if (!selected) return 0;

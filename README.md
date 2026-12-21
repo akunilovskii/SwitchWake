@@ -59,6 +59,10 @@ File verification does not confirm hardware wake. Reconnect to view the last rec
 
 Startup begins after 30 seconds. The module retries radio initialization every five seconds for up to two minutes. See `sdmc:/config/SwitchWake/startup.log` for each attempt, IPC result and Bluetooth state or busy connection count.
 
+If the status stays at `no-btm-client` or `client-lost`, restart with Bluetooth enabled and the controller off. Wait three minutes and check again.
+
+In the 0.5.1 test build, the sleep log records the last client event and its cycle. `confirmed` means a repeat registration and `recovered` means a successful registration after loss. After `invalidated` or `release-failed`, the module waits for the same client ID to register again. `event-read` indicates a missed callback.
+
 SwitchWake selects the last confirmed GATT client from the current Bluetooth startup. It skips arming while a BLE connection is active. It checks Bluetooth as sleep starts and retries a rejected request at the final sleep stage.
 
 After resume, `sdmc:/config/SwitchWake/sleep.log` records the last cycle. A connect value of 0x0 means the driver accepted the request. A connection entry records a callback for the selected controller. The cycle number resets on reboot. Both logs are overwritten.

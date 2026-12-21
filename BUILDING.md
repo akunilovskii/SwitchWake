@@ -15,7 +15,7 @@ powershell.exe -NoProfile -File .\Test-Switch.ps1 -Store
 
 The build uses the same pinned image as the Windows project. It rebuilds the boot module and neutral IPS, checks both SHA-256 hashes, runs the native tests with address and undefined-behavior sanitizers and links the resources into the NRO. The UI uses FreeType with the console's shared font. The controller and touchscreen operate the same setup flow. The Windows installer is independent.
 
-The release files are `build/native/switch/SwitchWake/SwitchWake.nro`, `build/native/SwitchWake-0.5.0.zip` and `build/native/icon.png`. The archive contains only the NRO. The boot module, address and patch are deployed through the app after confirmation.
+The release files are `build/native/switch/SwitchWake/SwitchWake.nro`, `build/native/SwitchWake-0.5.1.zip` and `build/native/icon.png`. The archive contains only the NRO. The boot module, address and patch are deployed through the app after confirmation.
 
 For a store update, check the asset URLs and version in [pkgbuild.json](store/SwitchWake/pkgbuild.json). The optional `-Store` check fetches [Spinarak](https://github.com/fortheusers/spinarak/tree/5c2497261d42dbac0ba64ee298a1ee6d1d7c0d0b) by commit, verifies its SHA-256, then packages local assets in an isolated container without network access. Check the uploaded files before submitting the metadata to [Homebrew App Store](https://hb-app.store/submit-or-request). Store updates do not touch user configuration.
 

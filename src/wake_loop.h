@@ -6,6 +6,23 @@ static bool redirected;
 static char trace[2048];
 static size_t used;
 static unsigned cycle;
+static unsigned boot_client;
+static const char *client_event;
+static Result client_result;
+static unsigned event_cycle;
+
+static void note_client(const char *event, Result rc) {
+    client_event = event;
+    client_result = rc;
+    event_cycle = cycle;
+}
+
+static void invalidate_client(const char *event, Result rc) {
+    note_client(event, rc);
+    client = 0;
+    pending = false;
+    link = UINT32_MAX;
+}
 
 static void record(const char *format, ...) {
     va_list args;
@@ -32,12 +49,21 @@ static Result route_events(bool enable) {
 static void handle_ble(void) {
     BtdrvBleEventInfo info;
     BtdrvBleEventType type;
-    if (R_FAILED(btdrvGetBleManagedEventInfo(&info, sizeof(info), &type))) {
-        client = 0;
+    Result rc = btdrvGetBleManagedEventInfo(&info, sizeof(info), &type);
+    if (R_FAILED(rc)) {
+        // A missed forwarded event is not an explicit client deregistration.
+        note_client("event-read", rc);
         return;
     }
-    if (type == BtdrvBleEventType_ClientRegistration && info.client_registration.client_if == client) {
-        client = 0;
+    if (type == BtdrvBleEventType_ClientRegistration) {
+        if (info.client_registration.client_if != boot_client) return;
+        rc = info.client_registration.result;
+        if (R_SUCCEEDED(rc) && info.client_registration.status == 1) {
+            note_client(client ? "confirmed" : "recovered", rc);
+            client = boot_client;
+        } else {
+            invalidate_client("invalidated", rc);
+        }
         return;
     }
     if (!pending || type != BtdrvBleEventType_ClientConnection ||
@@ -65,9 +91,12 @@ static Result release_request(void) {
 }
 
 static void run(void) {
+    boot_client = client;
+    client_event = "startup";
+    client_result = event_cycle = 0;
     Result last = 0;
     bool attempted = false, skipped = false, draining = false;
-    bool prepared = false;
+    bool prepared = false, retried_cancel = false;
     PscPmState previous = PscPmState_Awake;
     const char *failure_stage = "arm-error";
     for (;;) {
@@ -76,6 +105,13 @@ static void run(void) {
         if (cleanup && time >= cleanup) {
             bool closing = pending && client && !draining;
             Result rc = release_request();
+            if (closing && R_FAILED(rc) && link == UINT32_MAX && !retried_cancel) {
+                // Let a late connection event arrive before retrying cancellation once.
+                retried_cancel = true;
+                record("cancel-retry=0x%x\n", (unsigned)rc);
+                cleanup = now() + SECOND / 4;
+                continue;
+            }
             if (closing && R_SUCCEEDED(rc)) {
                 // The driver posts the final cancellation/disconnect asynchronously.
                 draining = true;
@@ -89,7 +125,9 @@ static void run(void) {
                 cleanup = now() + SECOND;
                 continue;
             }
-            if (R_FAILED(rc)) client = 0;
+            if (R_FAILED(rc)) invalidate_client("release-failed", rc);
+            record("client-event=%s cycle=%u id=%u result=0x%x\n", client_event,
+                   event_cycle, boot_client, (unsigned)client_result);
             record("release=0x%x restore=0x%x client=%u\n", (unsigned)rc, (unsigned)restored, (unsigned)client);
             save_sleep(trace);
             attempted = false;
@@ -110,6 +148,7 @@ static void run(void) {
         if (previous == PscPmState_Awake && state != PscPmState_Awake) {
             used = 0;
             record("cycle=%u client=%u\n", ++cycle, (unsigned)client);
+            retried_cancel = false;
             prepared = false;
             skipped = false;
             last = 0;
@@ -143,7 +182,7 @@ static void run(void) {
                     if (!pending) route_events(false);
                 }
             }
-        } else if (state == PscPmState_Awake && (attempted || skipped || !client)) {
+        } else if (state == PscPmState_Awake && (attempted || skipped || !client || redirected)) {
             cleanup = now() + 4 * SECOND;
         }
         previous = state;

@@ -9,9 +9,9 @@ using Bytes = std::vector<uint8_t>;
 using Address = std::array<uint8_t, 6>;
 using Digest = std::array<uint8_t, 32>;
 
-inline constexpr char Version[] = "0.5.0";
+inline constexpr char Version[] = "0.5.1";
 inline constexpr char BuildId[] = "532B667232B3992A0A3D007AA85E4944C4138D15";
-inline constexpr char ModuleHash[] = "e4051a491069bc2778463fb059628307b4ffb834ec93aeb1de369a73a05cf711";
+inline constexpr char ModuleHash[] = "cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949";
 inline constexpr char TemplateHash[] = "11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6";
 
 std::string hex(const uint8_t* data, size_t size, bool colon = false);
