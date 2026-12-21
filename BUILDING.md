@@ -34,10 +34,18 @@ Use -Versioned for the build and all tests to target SwitchWake-0.4.9.exe. Pass 
 
 ## Sources
 
-The module uses the [BLE event forwarding interface](https://github.com/ndeadly/MissionControl/blob/ae377e662e4801b4c363a3fd696f23f7958c8ff1/mc_mitm/source/bluetooth_mitm/bluetooth/bluetooth_ble.cpp) in stock MissionControl. It observes BTM startup, selects the last successfully registered client and subscribes to PSC. It never registers or unregisters GATT clients. The shared client is not reserved. During the wake request MissionControl command 65005 redirects all BLE events until cleanup after resume. Concurrent BLE activity requires hardware validation. The two legacy MissionControl patches are retained as source references only.
+The module uses the [BLE event forwarding interface](https://github.com/ndeadly/MissionControl/blob/ae377e662e4801b4c363a3fd696f23f7958c8ff1/mc_mitm/source/bluetooth_mitm/bluetooth/bluetooth_ble.cpp) in stock MissionControl. It observes BTM startup, selects the last successfully registered client and subscribes to PSC. It never registers or unregisters GATT clients. The shared client is not reserved. During the wake request MissionControl command 65005 redirects all BLE events until cleanup after resume. Concurrent BLE activity requires hardware validation.
 
 - The toolchain digest is in `Build.ps1`. The IPS layout in `src/radio/layout.txt` lists the code image, hexadecimal NSO destination before the header adjustment, hexadecimal source offset and decimal byte count. The assembler fills the address fields with zeros. Only the configured IPS belongs on the SD card.
 - The reference IPS in Build.ps1 is a verified test fixture only. The wizard cannot replace the installed MissionControl patch.
+
+## How the controller wakes the console
+
+1. [Discovery](src/native/radio.cpp) runs only while the setup app scans. If a system service has no free sessions, the app can read the Bluetooth setting through `setsys` and query active links through `btm:u`. The scanner temporarily disables filtering and restores it on exit. [Device selection](src/native/model.cpp) accepts only public BLE addresses.
+2. [Installation](src/native/storage.cpp) checks the running driver build, MissionControl and patch compatibility. It stages the peer address, personalized IPS and module, then enables startup last. Updating the NRO alone leaves the boot configuration unchanged.
+3. [Client selection](src/registration.h) runs during boot. SwitchWake needs a confirmed system GATT client. If the client is lost, it skips new connection requests.
+4. [Sleep handling](src/wake_loop.h) checks radio state and active links. At `ReadySleep` the module redirects BLE events and requests a background connection. A failed attempt can be retried at `ReadySleepCritical`. The module acknowledges power transitions without waiting for BLE callbacks or writing to the SD card.
+5. The [radio patch](src/radio/) checks the incoming connection. The module accepts connection events only for the selected client and peer. Four seconds after full resume it starts cleanup, releases its request, restores event routing and saves the sleep log. A successful connection request alone does not establish what woke the console.
 
 ## Tests
 
