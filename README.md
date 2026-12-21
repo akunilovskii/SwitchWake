@@ -2,7 +2,9 @@
 
 [Русская инструкция](README.ru.md) · [AI installation guide in Russian](INSTALL-WITH-AI.md) · [Build from source](BUILDING.md)
 
-**Experimental.** The Windows wizard installs a separate sysmodule for waking an original-generation Nintendo Switch with a BLE controller. This version still needs hardware testing. Back up the card first and make sure you can access it through a reader or Hekate if the console fails to start.
+**Experimental.** The Windows wizard installs a separate sysmodule for waking an original-generation Nintendo Switch with a BLE controller. SwitchWake 0.4.9 woke one console three times in a row with an 8BitDo Ultimate 2 Wireless in BLE mode, Horizon 20.1.0 and stock MissionControl 0.16.2. Other controllers and simultaneous BLE connections still need testing.
+
+Back up the card first and make sure you can access it through a reader or Hekate if the console fails to start.
 
 ## Requirements
 
