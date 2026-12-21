@@ -1,8 +1,45 @@
 param([switch]$Versioned)
 $ErrorActionPreference = 'Stop'
-$app = if ($Versioned) { 'SwitchWake-0.4.9.exe' } else { 'SwitchWake.exe' }
+$app = if ($Versioned) { 'SwitchWake-0.4.10.exe' } else { 'SwitchWake.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "build\$app"))) | Out-Null
 Add-Type -Path (Join-Path $PSScriptRoot 'FakeDbi.cs')
+# Exercise the compiled finder on loopback only, without touching any LAN devices.
+$finder = [WakePatch].Assembly.GetType('DbiDiscovery', $true)
+$peers = $finder.GetMethod('LocalPeers', [Reflection.BindingFlags]'NonPublic,Static')
+foreach ($row in @(
+    @('192.168.1.12','255.255.255.0',253),
+    @('10.2.3.14','255.0.0.0',253),
+    @('172.31.255.13','255.255.255.252',1),
+    @('172.32.1.8','255.255.255.0',0),
+    @('127.0.0.1','255.0.0.0',0),
+    @('192.168.1.9','255.255.255.254',0)
+)) {
+    $hosts = @($peers.Invoke($null, @([Net.IPAddress]::Parse($row[0]),[Net.IPAddress]::Parse($row[1]))) | ForEach-Object { $_.ToString() })
+    if ($hosts.Count -ne $row[2] -or $hosts -contains $row[0] -or $hosts -match '\.(0|255)$') { throw "Wrong LAN range for $($row[0])" }
+    if ($row[2] -eq 1 -and $hosts[0] -ne '172.31.255.14') { throw 'Wrong subnet boundary' }
+}
+$probe = $finder.GetMethod('HasGreeting', [Reflection.BindingFlags]'NonPublic,Static')
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+$listener.Start()
+try {
+    foreach ($reply in @('220 FTP','220-Welcome','221 bye','2200','HTTP','timeout','cancel')) {
+        $cancel = [Threading.CancellationTokenSource]::new()
+        $task = $probe.Invoke($null,@($listener.LocalEndpoint,$cancel.Token))
+        $client = $listener.AcceptTcpClient()
+        try {
+            if ($reply -eq 'cancel') { $cancel.Cancel() }
+            elseif ($reply -ne 'timeout') {
+                $bytes = [Text.Encoding]::ASCII.GetBytes($reply)
+                $stream = $client.GetStream()
+                $stream.Write($bytes,0,2)
+                $stream.Write($bytes,2,$bytes.Length-2)
+            }
+            if (!$task.Wait(2500) -or $task.Result -ne ($reply -match '^220[ -]')) { throw "Unexpected response to $reply" }
+            if ($client.Available -ne 0) { throw 'Discovery sent a command' }
+        } finally { $client.Dispose(); $cancel.Dispose() }
+    }
+} finally { $listener.Stop() }
+Write-Output 'LAN bounds, FTP greeting, timeout, cancellation and no-login tests passed.'
 $server = [FakeDbi]::new()
 try {
     $module = 'atmosphere/contents/010000000000bd00/exefs.nsp'

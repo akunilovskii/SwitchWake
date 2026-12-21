@@ -30,7 +30,7 @@ powershell.exe -NoProfile -File .\Build.ps1
 powershell.exe -NoProfile -File .\Test.ps1
 ```
 
-Use -Versioned for the build and all tests to target SwitchWake-0.4.9.exe. Pass -RebuildModule to compile the module again and rerun the sleep-loop tests. The pinned Docker image supplies libnx, the compiler and Python for build-time syscall validation. The wizard and sysmodule need no Python runtime.
+Use -Versioned for the build and all tests to target SwitchWake-0.4.10.exe. Pass -RebuildModule to compile the module again and rerun the sleep-loop tests. The pinned Docker image supplies libnx, the compiler and Python for build-time syscall validation. The wizard and sysmodule need no Python runtime.
 
 ## Sources
 

@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
+using System.Threading;
 using System.Threading.Tasks;
 
 public sealed class WakeForm : Form
@@ -20,7 +21,9 @@ public sealed class WakeForm : Form
     readonly Button back = new RoundedButton(), next = new RoundedButton(), action = new RoundedButton(), language = new RoundedButton();
     readonly Button diagnostics = new RoundedButton();
     static readonly string AddressFile = Path.Combine(Path.GetDirectoryName(typeof(WakeForm).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory, "SwitchWake.ftp.txt");
-    readonly TextBox endpoint = new TextBox();
+    readonly ComboBox endpoint = new ComboBox();
+    readonly Button find = new RoundedButton();
+    CancellationTokenSource search;
     WakePatch.FtpInfo remote;
     bool busy;
     readonly Button addressHelp = new RoundedButton(), importFile = new RoundedButton();
@@ -116,7 +119,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.9";
+        Text = "SwitchWake 0.4.10";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;
@@ -144,10 +147,17 @@ public sealed class WakeForm : Form
         TextBlock(card, caption, 24, 18, 420, 26, 11, Ink, true);
         TextBlock(card, detail, 24, 49, 437, 53, 10.5f, Muted, false);
         detail.AutoEllipsis = true;
-        Place(card, endpoint, 25, 54, 376, 34);
+        Place(card, endpoint, 25, 56, 254, 34);
+        endpoint.MaxDropDownItems = 6;
+        Command(card, find, 291, 51, 162, 42, false);
+        find.Click += delegate { FindSwitch(); };
         endpoint.Text = ReadEndpoint();
         endpoint.Font = new Font("Consolas", 15);
-        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (busy) e.Cancel = true; };
+        FormClosing += delegate(object sender, FormClosingEventArgs e)
+        {
+            if (search != null) search.Cancel();
+            if (busy) e.Cancel = true;
+        };
         Place(card, address, 25, 57, 376, 34);
         address.Font = new Font("Consolas", 15);
         address.TextChanged += delegate { if (step == 1) CheckAddress(); };
@@ -289,7 +299,8 @@ public sealed class WakeForm : Form
         diagnostics.Visible = step == 0 && remote != null;
         diagnostics.Text = T("Diagnostics", "Диагностика");
         address.Visible = step == 1;
-        endpoint.Visible = step == 0 && !checkedCard;
+        find.Visible = endpoint.Visible = step == 0 && !checkedCard;
+        find.Text = T("Find Switch", "Найти Switch");
         detail.Visible = step != 1 && (step != 0 || checkedCard);
         confirm.Visible = step == 2 && !installCompanion;
         stepLabel.Text = T("STEP " + (step+1) + " OF 4", "ШАГ " + (step+1) + " ИЗ 4");
@@ -299,8 +310,8 @@ public sealed class WakeForm : Form
         if (step == 0)
         {
             title.Text = T("Connect your Switch", "Подключи Switch");
-            body.Text = T("On the same Wi-Fi network, open DBI on your Switch and start the FTP server. Enter the address below. You can also use a card reader.",
-                "Подключи ПК и Switch к одной сети. В DBI на консоли запусти FTP-сервер и введи его адрес ниже. Можно также выбрать карту в картридере.");
+            body.Text = T("Start the FTP server in DBI. On your home network, click Find Switch or enter the address shown in DBI.",
+                "Подключи ПК и Switch к одной домашней сети. Запусти FTP в DBI. Нажми «Найти Switch» или введи адрес с экрана консоли.");
             caption.Text = endpoint.AccessibleName = T("DBI address, e.g. 192.168.1.20:5000", "Адрес из DBI, например 192.168.1.20:5000");
             detail.Text = root + (lastBoot.Length == 0 ? "" : T("\nLast module status  ", "\nСтатус модуля  ") + lastBoot);
             action.Text = T("Select SD card instead", "Выбрать SD-карту");
@@ -481,6 +492,62 @@ public sealed class WakeForm : Form
         catch (UnauthorizedAccessException) { return false; }
     }
 
+    async void FindSwitch()
+    {
+        if (search != null) { search.Cancel(); return; }
+        if (busy || checkedCard || step != 0) return;
+        var previous = endpoint.Text;
+        using (var pending = new CancellationTokenSource())
+        {
+            search = pending;
+            endpoint.Enabled = action.Enabled = language.Enabled = false;
+            EnableNext(false);
+            find.Text = T("Stop", "Остановить");
+            Message(T("Looking for FTP servers on port 5000. No login or file access.",
+                "Ищу FTP-серверы на порту 5000. Файлы на консоли не открываю."), false);
+            string[] results = null;
+            try
+            {
+                results = await Task.Run(() => DbiDiscovery.Find(pending.Token));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception)
+            {
+                if (!IsDisposed) Message(T("Search failed. Enter the address shown in DBI.",
+                    "Поиск не удался. Введи адрес с экрана DBI."), false);
+            }
+            finally { search = null; }
+            if (IsDisposed || Disposing) return;
+            endpoint.Enabled = action.Enabled = language.Enabled = true;
+            EnableNext(true);
+            find.Text = T("Find Switch", "Найти Switch");
+            if (pending.IsCancellationRequested)
+            {
+                Message(T("Search stopped.", "Поиск остановлен."), false);
+                return;
+            }
+            if (results == null) return;
+            endpoint.Items.Clear();
+            endpoint.Items.AddRange(results);
+            if (results.Length == 0)
+            {
+                endpoint.Text = previous;
+                Message(T("No FTP server found. Keep DBI open and enter its address and port manually.",
+                    "FTP-сервер не найден. Оставь DBI открытым и введи адрес и порт вручную."), false);
+                return;
+            }
+            Message(T("Check the address against DBI before connecting. Other FTP servers can appear here.",
+                "Сверь адрес с экраном DBI перед подключением. В списке могут быть и другие FTP-серверы."), false);
+            if (results.Length == 1) endpoint.SelectedIndex = 0;
+            else
+            {
+                endpoint.Text = "";
+                endpoint.Focus();
+                endpoint.DroppedDown = true;
+            }
+        }
+    }
+
     async Task ConnectFtp()
     {
         string host = DbiFtp.Normalize(endpoint.Text);
@@ -642,7 +709,7 @@ public sealed class WakeForm : Form
 
     async void TryAction(Func<Task> operation)
     {
-        if (busy) return;
+        if (busy || search != null) return;
         bool network = (remote != null && (step == 2 || step == 3)) || (step == 0 && operation == Advance);
         busy = true;
         card.Enabled = back.Enabled = diagnostics.Enabled = language.Enabled = false;
