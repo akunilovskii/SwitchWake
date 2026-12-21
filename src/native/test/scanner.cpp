@@ -16,16 +16,16 @@ int main() {
     assert(queryRuntime().error == 42 && queryRuntime().build.empty());
     restored();
 
-    mock.btmError = 0x415;
-    mock.sysError = 0x415;
+    mock.btmError = 0x615;
+    mock.sysError = 0x615;
     assert(scanner.start(true) == Problem::None && mock.enables == 0);
     assert(scanner.stop() == Problem::None);
     restored();
-    mock.btmError = mock.userError = 0x415;
-    assert(scanner.start(true) == Problem::LinkQuery && scanner.detail == 0x415 && !mock.starts);
+    mock.btmError = mock.userError = 0x615;
+    assert(scanner.start(true) == Problem::LinkQuery && scanner.detail == 0x615 && !mock.starts);
     restored();
-    mock.sysError = mock.settingsError = 0x415;
-    assert(scanner.start(true) == Problem::RadioQuery && scanner.detail == 0x415 && !mock.starts);
+    mock.sysError = mock.settingsError = 0x615;
+    assert(scanner.start(true) == Problem::RadioQuery && scanner.detail == 0x615 && !mock.starts);
     restored();
     mock.on = false;
     assert(scanner.start(false) == Problem::Bluetooth && !mock.starts);
