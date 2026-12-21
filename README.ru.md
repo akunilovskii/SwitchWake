@@ -22,6 +22,8 @@ SwitchWake запускается отдельным процессом. Шта�
 
 ## На консоли
 
+[Заявка в Homebrew App Store](https://github.com/fortheusers/switch-hbas-repo/pull/1226) пока на рассмотрении. До появления SwitchWake в каталоге скачай мастер с GitHub.
+
 Распакуй [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) в корень SD-карты или сохрани [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) по пути `sdmc:/switch/SwitchWake/SwitchWake.nro`. Если в Kefir Hub есть пункт **Custom Link**, можно вставить туда ссылку на NRO. Открой **SwitchWake** в Sphaira или Kefir Hub. Само добавление мастера не меняет загрузку системы.
 
 1. Выключи геймпад. Оставь Bluetooth на Switch включённым. Закрой экран сопряжения и запусти **SwitchWake**. Он проверит запущенный драйвер Bluetooth и MissionControl. Если геймпад уже настроен через Windows, мастер покажет его адрес. Повторная установка не нужна.

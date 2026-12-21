@@ -21,6 +21,8 @@ You can set up wake directly on the console without a computer, phone or backgro
 
 ## On the Switch
 
+The [Homebrew App Store submission](https://github.com/fortheusers/switch-hbas-repo/pull/1226) is under review. Until SwitchWake appears in the catalog, download it from GitHub.
+
 Extract the [ZIP](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake-0.5.0.zip) to the SD root or save the [NRO](https://github.com/akunilovskii/SwitchWake/releases/download/v0.5.0/SwitchWake.nro) to `sdmc:/switch/SwitchWake/SwitchWake.nro`. If Kefir Hub offers **Custom Link**, paste the NRO link there instead. Open **SwitchWake** in Sphaira or Kefir Hub. Adding the app alone leaves system startup unchanged.
 
 1. Turn off the controller. Enable Bluetooth on the console and close the pairing screen. Launch **SwitchWake**. It checks the running Bluetooth build and MissionControl. An existing Windows setup appears automatically. You can leave it as is.
