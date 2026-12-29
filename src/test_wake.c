@@ -104,7 +104,7 @@ static Result btdrvGetBleManagedEventInfo(BtdrvBleEventInfo *info, size_t size, 
     info->client_connection.conn_id = op == 'J' ? 456 : 123;
     if (strchr("FJYVP", op)) {
         info->client_connection.status = 2;
-        info->client_connection.reason = 0x13;
+        info->client_connection.reason = op == 'V' ? 0x16 : 0x3e;
         if (op == 'V') driver_open = false;
     }
     if (op == 'N') driver_open = false;
@@ -268,7 +268,7 @@ int main(void) {
     // Disconnected (F), without a preceding Connected notification.
     simulate("ISKWISKWFIATDQ", 0);
     assert(cancels == 1 && !driver_open);
-    assert(strstr(saved, "reason=0x13") && strstr(saved, "cancel-after-close=0x0"));
+    assert(strstr(saved, "reason=0x3e") && strstr(saved, "cancel-after-close=0x0"));
     replay_sleep_history();
     // V closes the driver request as well. Its cancel refusal must not
     // invalidate the confirmed client or hide later connect failures.
@@ -278,8 +278,12 @@ int main(void) {
     assert(accepted == 2 && client == 7 && !busy_rejections);
     simulate("SCFATDQ", 0);
     assert(cancels == 1 && !closes && !driver_open);
-    simulate("SCATFDDQ", 0);
-    assert(cancels == 1 && closes == 1 && !driver_open);
+    simulate("SCATVDDQ", 0);
+    assert(cancels == 1 && closes == 1 && !driver_open && strstr(saved, "reason=0x16"));
+    // Hardware sequence: local disconnect, failed link establishment, rearm.
+    simulate("ISKWISKWCIATVDD" "ISKWFIATD" "ISKWISKWFIATD" "Q", 0);
+    assert(accepted == 3 && !busy_rejections && closes == 1 && cancels == 3);
+    assert(strstr(saved, "cycle=3 client=7") && strstr(saved, "cancel-after-close=0x0"));
     // Mismatched link ID (J), client (Y) and peer (P) cannot retire our link.
     simulate("SCJYPATDQ", 0);
     assert(closes == 1 && !cancels && !strstr(saved, "cancel-after-close"));
