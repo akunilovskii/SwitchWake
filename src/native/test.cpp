@@ -140,10 +140,11 @@ int main() {
     rt = good;
     assert(doAction(Action::Enable).changed && state().peer == two);
     put(cfg+"sleep.log",{'c','y','c','l','e','=','1'});
+    put(cfg+"sleep-history.log",{'c','y','c','l','e','=','9','\n'});
     put(cfg+"mine.txt",{1,2,3});
     put(cfg+"status.txt",{'o','k',' ','0','x','0','\n'});
     put(cfg+"startup.log",{'m','i','n','e'});
-    for (int i = 1; i <= 7; ++i) {
+    for (int i = 1; i <= 8; ++i) {
         failTransfer(i);
         assert(doAction(Action::Remove).issue == Problem::Storage);
         assert(state().mode == Mode::Enabled && state().peer == two);
@@ -151,6 +152,7 @@ int main() {
     auto removal = doAction(Action::Remove);
     assert(removal.changed && state().mode == Mode::Empty);
     assert(read(removal.backup+cfg+"sleep.log").size() == 7);
+    assert(read(removal.backup+cfg+"sleep-history.log").size() == 8);
     assert(read(cfg+"startup.log").size() == 4 && read(cfg+"mine.txt").size() == 3);
     assert(read(mc+"exefs.nsp") == Bytes({3,1}) && read(stock).size() == 16);
     puts("SD install, switch, enable, disable, uninstall, backup and rollback tests passed.");

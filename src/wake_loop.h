@@ -2,6 +2,13 @@
 
 #include <stdarg.h>
 
+// The pinned driver's connect and cancel guards share this result.
+// See busy_result in radio/bluetooth-background-20.1.0.s.
+#define GATT_BUSY 0x29e71u
+
+static enum { Idle, Opening, Linked, Disconnecting, Disconnected } request;
+static u32 link_id;
+static u64 cleanup;
 static bool redirected;
 static char trace[2048];
 static size_t used;
@@ -20,8 +27,7 @@ static void note_client(const char *event, Result rc) {
 static void invalidate_client(const char *event, Result rc) {
     note_client(event, rc);
     client = 0;
-    pending = false;
-    link = UINT32_MAX;
+    request = Idle;
 }
 
 static void record(const char *format, ...) {
@@ -30,6 +36,7 @@ static void record(const char *format, ...) {
     int n = vsnprintf(trace + used, sizeof(trace) - used, format, args);
     va_end(args);
     if (n > 0 && (size_t)n < sizeof(trace) - used) used += n;
+    else trace[used] = 0; // Keep a complete last line for the history reader.
 }
 
 static bool prepare(void) {
@@ -66,27 +73,40 @@ static void handle_ble(void) {
         }
         return;
     }
-    if (!pending || type != BtdrvBleEventType_ClientConnection ||
+    if (request == Idle || type != BtdrvBleEventType_ClientConnection ||
         info.client_connection.client_if != client || memcmp(&peer, &info.client_connection.address, 6)) return;
-    record("connection status=%u result=0x%x id=%u\n", (unsigned)info.client_connection.status,
-           (unsigned)info.client_connection.result, (unsigned)info.client_connection.conn_id);
-    if (!info.client_connection.status && !info.client_connection.result)
-        link = info.client_connection.conn_id;
-    else if (link == UINT32_MAX || link == info.client_connection.conn_id) {
-        pending = false;
-        link = UINT32_MAX;
+    u32 id = info.client_connection.conn_id;
+    if ((request == Linked || request == Disconnecting) && link_id != id) return;
+    record("connection status=%u result=0x%x id=%u reason=0x%x\n", (unsigned)info.client_connection.status,
+           (unsigned)info.client_connection.result, (unsigned)id, (unsigned)info.client_connection.reason);
+    if (info.client_connection.status == 2) {
+        // Losing the physical link does not prove that the background open
+        // was retired. Never disconnect the old (potentially reused) ID.
+        request = Disconnected;
+    } else if (!info.client_connection.status && !info.client_connection.result) {
+        if (request != Disconnecting) {
+            link_id = id;
+            request = Linked;
+        }
+    } else if (request == Opening) {
+        request = Idle;
     }
 }
 
 static Result release_request(void) {
-    cleanup = 0;
-    if (!client || !pending) return 0;
-    Result rc = link == UINT32_MAX ? btdrvCancelConnectGattServer(client, peer, false)
-                                   : btdrvDisconnectGattServer(link);
-    if (R_SUCCEEDED(rc)) {
-        pending = false;
-        link = UINT32_MAX;
+    if (!client || request == Idle || request == Disconnecting) return 0;
+    if (request == Linked) {
+        Result rc = btdrvDisconnectGattServer(link_id);
+        record("disconnect=0x%x\n", (unsigned)rc);
+        if (R_SUCCEEDED(rc)) request = Disconnecting;
+        return rc;
     }
+    Result rc = btdrvCancelConnectGattServer(client, peer, false);
+    record("%s=0x%x\n", request == Disconnected ? "cancel-after-close" : "cancel", (unsigned)rc);
+    // Cancel is only allowed while connecting. If the close already cleared
+    // the request, a refusal here is not a lost GATT registration.
+    if (request == Disconnected && rc == GATT_BUSY) rc = 0;
+    if (R_SUCCEEDED(rc)) request = Idle;
     return rc;
 }
 
@@ -95,7 +115,8 @@ static void run(void) {
     client_event = "startup";
     client_result = event_cycle = 0;
     Result last = 0;
-    bool attempted = false, skipped = false, draining = false;
+    unsigned connects = 0;
+    bool attempted = false, skipped = false;
     bool prepared = false, retried_cancel = false;
     PscPmState previous = PscPmState_Awake;
     const char *failure_stage = "arm-error";
@@ -103,9 +124,11 @@ static void run(void) {
         int index;
         u64 time = now();
         if (cleanup && time >= cleanup) {
-            bool closing = pending && client && !draining;
+            cleanup = 0;
+            if (request == Disconnecting) request = Idle;
+            bool closing = request != Idle && client;
             Result rc = release_request();
-            if (closing && R_FAILED(rc) && link == UINT32_MAX && !retried_cancel) {
+            if (closing && R_FAILED(rc) && request != Linked && !retried_cancel) {
                 // Let a late connection event arrive before retrying cancellation once.
                 retried_cancel = true;
                 record("cancel-retry=0x%x\n", (unsigned)rc);
@@ -114,11 +137,9 @@ static void run(void) {
             }
             if (closing && R_SUCCEEDED(rc)) {
                 // The driver posts the final cancellation/disconnect asynchronously.
-                draining = true;
                 cleanup = now() + SECOND / 4;
                 continue;
             }
-            draining = false;
             Result restored = route_events(false);
             if (R_FAILED(restored)) {
                 report("restore-error", restored);
@@ -128,7 +149,8 @@ static void run(void) {
             if (R_FAILED(rc)) invalidate_client("release-failed", rc);
             record("client-event=%s cycle=%u id=%u result=0x%x\n", client_event,
                    event_cycle, boot_client, (unsigned)client_result);
-            record("release=0x%x restore=0x%x client=%u\n", (unsigned)rc, (unsigned)restored, (unsigned)client);
+            record("connects=%u last=%s:0x%x restore=0x%x client=%u\n", connects,
+                   R_FAILED(last) ? failure_stage : "ok", (unsigned)last, (unsigned)restored, (unsigned)client);
             save_sleep(trace);
             attempted = false;
             if (skipped && client) report(radio_stage, radio_result);
@@ -152,34 +174,41 @@ static void run(void) {
             prepared = false;
             skipped = false;
             last = 0;
+            connects = 0;
         }
-        record("psc=%u flags=0x%x\n", (unsigned)state, (unsigned)flags);
+        // Repeated partial resumes can fill the log. Keep space for cleanup.
+        bool verbose = used < sizeof(trace) - 512;
+        if (verbose) record("psc=%u flags=0x%x\n", (unsigned)state, (unsigned)flags);
         // MinimumAwake also occurs on resume. Snapshot links only on the way down.
         if (state == PscPmState_ReadyAwaken && previous == PscPmState_Awake) {
             cleanup = 0;
-            draining = false;
-            prepared = client && !pending;
+            prepared = client && request == Idle;
             skipped = prepared && !prepare();
         } else if (state == PscPmState_ReadySleep ||
-                   (state == PscPmState_ReadySleepCritical && attempted && !pending)) {
+                   (state == PscPmState_ReadySleepCritical && attempted &&
+                    (request == Idle || request == Disconnected))) {
             cleanup = 0;
-            draining = false;
-            attempted = pending;
-            if (!prepared && client && !pending) {
+            // An intermediate resume can go back to sleep before full
+            // wake cleanup runs. Retire only our own disconnected open.
+            if (request == Disconnecting) request = Idle;
+            if (request == Disconnected) release_request();
+            attempted = request != Idle;
+            if (!prepared && client && request == Idle) {
                 prepared = true;
                 skipped = !prepare();
             }
-            if (client && !pending && !skipped) {
+            if (client && request == Idle && !skipped) {
                 attempted = true;
                 failure_stage = "redirect-error";
                 last = route_events(true);
-                record("redirect=0x%x\n", (unsigned)last);
+                if (verbose) record("redirect=0x%x\n", (unsigned)last);
                 if (R_SUCCEEDED(last)) {
                     failure_stage = "arm-error";
+                    ++connects;
                     last = btdrvConnectGattServer(client, peer, false, 0);
-                    record("connect=0x%x\n", (unsigned)last);
-                    pending = R_SUCCEEDED(last);
-                    if (!pending) route_events(false);
+                    if (verbose || R_SUCCEEDED(last)) record("connect=0x%x\n", (unsigned)last);
+                    if (R_SUCCEEDED(last)) request = Opening;
+                    else route_events(false);
                 }
             }
         } else if (state == PscPmState_Awake && (attempted || skipped || !client || redirected)) {

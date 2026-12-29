@@ -9,7 +9,9 @@ public static partial class WakePatch
 {
     public const string BuildId = "532B667232B3992A0A3D007AA85E4944C4138D15";
     public const string TemplateHash = "11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6";
-    public const string ModuleHash = "cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949";
+    public const string ModuleHash = "732b2c75835332fbb716c665159d9c07a54c25d75afb29e73a9cd678f0c970f6";
+    const string HistoryModuleHash = "d77fcd12d5ea4c3e9365c7ac5308f571b8436ec47198657cad14eb0d8a605243";
+    const string Module051Hash = "cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949";
     const string Module049Hash = "e4051a491069bc2778463fb059628307b4ffb834ec93aeb1de369a73a05cf711";
     const string Module048Hash = "0191649a7a29fcd1a6b1e74c184ab4d972ecd142f0c04693bf8d622ea56e970c";
     const string Module047Hash = "65603fddedcbea3f55a6ef52ca9edb02c00fdf5a9bbc9dac5eade12c7c362a11";

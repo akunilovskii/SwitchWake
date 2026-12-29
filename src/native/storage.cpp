@@ -20,11 +20,11 @@ const std::string Patches = "atmosphere/exefs_patches/";
 const std::string PatchName = std::string(BuildId) + ".ips";
 const std::string Title = "atmosphere/contents/4200000000005357/";
 const std::string Mission = "atmosphere/contents/010000000000bd00/";
-enum Slot { Peer, Patch, Fingerprint, Module, Boot, Status, Startup, Sleep, Count };
+enum Slot { Peer, Patch, Fingerprint, Module, Boot, Status, Startup, Sleep, History, Count };
 const std::array<std::string, Count> Names = {
     Config + "peer.bin", Patches + "bluetooth_wake/" + PatchName, Config + "patch.sha256",
     Title + "exefs.nsp", Title + "flags/boot2.flag", Config + "status.txt",
-    Config + "startup.log", Config + "sleep.log"
+    Config + "startup.log", Config + "sleep.log", Config + "sleep-history.log"
 };
 
 struct File {
@@ -111,6 +111,8 @@ bool readManaged(Files& files) {
 bool knownModule(const Bytes& bytes) {
     static constexpr const char* versions[] = {
         ModuleHash,
+        "d77fcd12d5ea4c3e9365c7ac5308f571b8436ec47198657cad14eb0d8a605243",
+        "cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949",
         "e4051a491069bc2778463fb059628307b4ffb834ec93aeb1de369a73a05cf711",
         "0191649a7a29fcd1a6b1e74c184ab4d972ecd142f0c04693bf8d622ea56e970c",
         "65603fddedcbea3f55a6ef52ca9edb02c00fdf5a9bbc9dac5eade12c7c362a11",
@@ -202,7 +204,7 @@ Outcome transact(const Files& old, const Files& next) {
     std::string manifest;
     std::vector<unsigned> changes;
     // Always retire the boot flag first and place it last, even on a peer change.
-    for (unsigned i : {Boot, Patch, Module, Fingerprint, Peer, Status, Startup, Sleep}) {
+    for (unsigned i : {Boot, Patch, Module, Fingerprint, Peer, Status, Startup, Sleep, History}) {
         if (old[i] == next[i] && !(i == Boot && old[i].exists)) continue;
         const auto& path = Names[i];
         changes.push_back(i);

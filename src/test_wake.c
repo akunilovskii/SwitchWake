@@ -11,7 +11,7 @@ typedef enum { PscPmState_Awake, PscPmState_ReadyAwaken, PscPmState_ReadySleep, 
 typedef enum { BtdrvBleEventType_ClientRegistration, BtdrvBleEventType_ClientConnection } BtdrvBleEventType;
 typedef struct {
     struct { unsigned client_if, status, result; } client_registration;
-    struct { unsigned client_if, status, result, conn_id; uint64_t address; } client_connection;
+    struct { unsigned client_if, status, result, conn_id, reason; uint64_t address; } client_connection;
 } BtdrvBleEventInfo;
 
 #define SECOND 1000000000ULL
@@ -24,12 +24,14 @@ typedef struct {
 static uint64_t peer = 42;
 static unsigned client;
 static int power, opens, closes, cancels, acks;
-static bool pending;
-static u32 link;
-static u64 cleanup, ticks;
+static u64 ticks;
 static const char *script, *status;
 static char op;
 static Result failure, cancel_failure;
+// Model the driver separately from the module. A physical disconnect can
+// leave an accepted background open in the driver's connecting state.
+static bool driver_open;
+static unsigned accepted, busy_rejections;
 
 static u64 now(void) { return ticks; }
 typedef uint8_t u8;
@@ -74,7 +76,7 @@ static Result advance(int *index, u64 timeout) {
         ticks += timeout;
         return 99;
     }
-    *index = strchr("CLXNE4", op) != NULL;
+    *index = strchr("CLXNE4FJYVP", op) != NULL;
     return 0;
 }
 static Result pscPmModuleGetRequest(int *pm, PscPmState *state, u32 *flags) {
@@ -97,24 +99,41 @@ static Result btdrvGetBleManagedEventInfo(BtdrvBleEventInfo *info, size_t size, 
     info->client_registration.client_if = op == 'R' ? 255 : op == '4' ? 4 : strchr("5U", op) ? 5 : 7;
     info->client_registration.status = strchr("RNU", op) ? 0 : 1;
     info->client_registration.result = op == 'R' ? 0x37 : 0;
-    info->client_connection.client_if = 7;
-    info->client_connection.address = op == 'X' ? 13 : peer;
-    info->client_connection.conn_id = 123;
+    info->client_connection.client_if = op == 'Y' ? 4 : 7;
+    info->client_connection.address = op == 'X' || op == 'P' ? 13 : peer;
+    info->client_connection.conn_id = op == 'J' ? 456 : 123;
+    if (strchr("FJYVP", op)) {
+        info->client_connection.status = 2;
+        info->client_connection.reason = 0x13;
+        if (op == 'V') driver_open = false;
+    }
+    if (op == 'N') driver_open = false;
     return 0;
 }
 static Result btdrvConnectGattServer(int id, uint64_t address, bool direct, int aruid) {
     assert(id == 7 && address == peer && !direct && !aruid);
     ++opens;
-    return failure;
+    if (failure) return failure;
+    if (driver_open) {
+        ++busy_rejections;
+        return 0x29e71;
+    }
+    driver_open = true;
+    ++accepted;
+    return 0;
 }
 static Result btdrvCancelConnectGattServer(int id, uint64_t address, bool direct) {
     assert(id == 7 && address == peer && !direct);
     ++cancels;
-    return cancel_failure;
+    if (cancel_failure) return cancel_failure;
+    if (!driver_open) return 0x29e71;
+    driver_open = false;
+    return 0;
 }
 static Result btdrvDisconnectGattServer(u32 id) {
     assert(id == 123);
     ++closes;
+    driver_open = false;
     return 0;
 }
 
@@ -151,15 +170,41 @@ static void save_sleep(const char *data) { strcpy(saved, data); }
 
 static void simulate(const char *events, Result rc) {
     client = 7;
-    link = UINT32_MAX;
-    pending = false;
+    request = Idle;
     opens = closes = cancels = acks = 0;
+    driver_open = false;
+    accepted = busy_rejections = 0;
+    cycle = 0;
+    saved[0] = 0;
     cleanup = ticks = 0;
     status = "";
     script = events;
     failure = rc;
     run();
     assert(!*script && !routed && !redirected);
+}
+
+// ISKW follows the four intermediate PSC states. Only a full return to
+// Awake (A) starts the cleanup timer (T), followed by the event drain (D).
+static void replay_sleep_history(void) {
+    const unsigned phases[] = {2, 3, 2, 11, 2};
+    char events[128] = "";
+    for (unsigned i = 0; i < sizeof(phases) / sizeof(phases[0]); ++i) {
+        for (unsigned j = 0; j < phases[i]; ++j) strcat(events, "ISKW");
+        if (i == 0) strcat(events, "F");
+        strcat(events, "IATD");
+    }
+    simulate(strcat(events, "Q"), 0);
+    assert(accepted == 5 && !busy_rejections && cancels == 5 && !closes && !driver_open);
+    assert(strstr(saved, "cycle=5 client=7") && !strcmp(status, "awake"));
+}
+
+static void check_long_sleep_log(void) {
+    char events[96] = "";
+    for (unsigned i = 0; i < 20; ++i) strcat(events, "ISKW");
+    simulate(strcat(events, "IATQ"), 0x29e71);
+    assert(opens == 40 && strstr(saved, "connects=40 last=arm-error:0x29e71"));
+    assert(saved[strlen(saved) - 1] == '\n');
 }
 
 int main(void) {
@@ -187,7 +232,7 @@ int main(void) {
     assert(!opens && !strcmp(status, "radio-state"));
     always_off = false;
     simulate("SKATQ", 5);
-    assert(opens == 2 && !pending);
+    assert(opens == 2 && request == Idle);
     simulate("SATDSACTDQ", 0);
     assert(opens == 2 && cancels == 1 && closes == 1 && acks == 5);
     simulate("SXSATDQ", 0);
@@ -203,7 +248,7 @@ int main(void) {
     simulate("SEATDSATDQ", 0);
     assert(client == 7 && opens == 2 && cancels == 2 && strstr(saved, "result=0xabc"));
     simulate("SNAT4SATQ", 0);
-    assert(!client && !pending && opens == 1 && strstr(saved, "client-event=invalidated"));
+    assert(!client && request == Idle && opens == 1 && strstr(saved, "client-event=invalidated"));
     simulate("SNATLSATDQ", 0);
     assert(client == 7 && opens == 2 && cancels == 1 && strstr(saved, "client-event=recovered"));
     cancel_failure = 8;
@@ -211,13 +256,46 @@ int main(void) {
     assert(client == 7 && closes == 1 && cancels == 1 && strstr(saved, "cancel-retry=0x8"));
     simulate("SATDQ", 0);
     assert(cancels == 2);
-    assert(!client && !pending && !strcmp(status,"release-error") && strstr(saved,"release-failed"));
+    assert(!client && request == Idle && !strcmp(status,"release-error") && strstr(saved,"release-failed"));
     cancel_failure = 0;
     simulate("SNATQ", 0);
     assert(!client && !cancels && !closes && !strcmp(status, "client-lost"));
     simulate("BATQ", 0);
     assert(!opens && acks == 3 && !strcmp(status, "ble-busy"));
     simulate("SATQ", 5);
-    assert(!pending && !strcmp(status, "arm-error"));
+    assert(request == Idle && !strcmp(status, "arm-error"));
+    // The console went through an intermediate resume and reported only
+    // Disconnected (F), without a preceding Connected notification.
+    simulate("ISKWISKWFIATDQ", 0);
+    assert(cancels == 1 && !driver_open);
+    assert(strstr(saved, "reason=0x13") && strstr(saved, "cancel-after-close=0x0"));
+    replay_sleep_history();
+    // V closes the driver request as well. Its cancel refusal must not
+    // invalidate the confirmed client or hide later connect failures.
+    simulate("SCVATDQ", 0);
+    assert(cancels == 1 && !closes && client == 7 && strstr(saved, "cancel-after-close=0x29e71"));
+    simulate("SVATDSFATDQ", 0);
+    assert(accepted == 2 && client == 7 && !busy_rejections);
+    simulate("SCFATDQ", 0);
+    assert(cancels == 1 && !closes && !driver_open);
+    simulate("SCATFDDQ", 0);
+    assert(cancels == 1 && closes == 1 && !driver_open);
+    // Mismatched link ID (J), client (Y) and peer (P) cannot retire our link.
+    simulate("SCJYPATDQ", 0);
+    assert(closes == 1 && !cancels && !strstr(saved, "cancel-after-close"));
+    simulate("SPYATDQ", 0);
+    assert(cancels == 1 && !strstr(saved, "connection status=") && !strstr(saved, "cancel-after-close"));
+    simulate("SFNATQ", 0);
+    assert(!client && !closes && !cancels);
+    simulate("ISKWFISKIATDQ", 0);
+    assert(accepted == 2 && cancels == 2 && !busy_rejections);
+    simulate("ISFKWIATDQ", 0);
+    assert(accepted == 2 && cancels == 2 && !busy_rejections);
+    simulate("SFCSATDQ", 0);
+    assert(accepted == 1 && !cancels && closes == 1);
+    check_long_sleep_log();
+    simulate("SKATQ", 0x29e71);
+    assert(!accepted && !cancels && !closes && !strcmp(status, "arm-error"));
+    puts("Background request cleanup, disconnect races and five wake cycles passed.");
     puts("Sleep, resume, wrong peer, client loss, busy radio and failure tests passed.");
 }

@@ -34,9 +34,6 @@ static BtdrvAddress peer;
 static Event ble;
 static PscPmModule power;
 static u8 client;
-static u32 link = UINT32_MAX;
-static bool pending;
-static u64 cleanup;
 
 static void report(const char *stage, Result rc) {
     FILE *file = fopen(CONFIG "status.txt", "w");
@@ -116,12 +113,7 @@ static Result redirect_ble(bool enable) {
 }
 
 #include "registration.h"
-static void save_sleep(const char *trace) {
-    FILE *file = fopen(CONFIG "sleep.log", "w");
-    if (!file) return;
-    fputs(trace, file);
-    fclose(file);
-}
+#include "sleep_log.h"
 
 #include "wake_loop.h"
 
@@ -135,7 +127,7 @@ int main(void) {
     FILE *log = fopen(CONFIG "startup.log", "a");
     if (log) {
         fwrite(registration_log, 1, log_used, log);
-        fprintf(log, "sleep-loop=3 selected=%u\n", (unsigned)client);
+        fprintf(log, "sleep-loop=4 selected=%u\n", (unsigned)client);
         fclose(log);
     }
     if (!selected) return 0;

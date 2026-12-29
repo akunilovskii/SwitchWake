@@ -47,9 +47,15 @@ The module uses the [BLE event forwarding interface](https://github.com/ndeadly/
 4. [Sleep handling](src/wake_loop.h) checks radio state and active links. At `ReadySleep` the module redirects BLE events and requests a background connection. A failed attempt can be retried at `ReadySleepCritical`. The module acknowledges power transitions without waiting for BLE callbacks or writing to the SD card.
 5. The [radio patch](src/radio/) checks the incoming connection. The module accepts connection events only for the selected client and peer. Four seconds after full resume it starts cleanup, releases its request, restores event routing and saves the sleep log. A successful connection request alone does not establish what woke the console.
 
+### Background request cleanup
+
+The module with `sleep-loop=4` tracks the background request separately from the physical link. A matching `status=2` can arrive without a preceding connected event. On cleanup or re-entry into sleep the module requests cancellation for the same client and address. It only sends a disconnect command for a live link with a known connection ID.
+
+The driver's [connect and cancel guards](src/radio/bluetooth-background-20.1.0.s) both return `0x29e71`. On connect this means the driver refused to start the request. After a matching disconnect the driver may already have cleared the request. The module logs the raw `cancel-after-close` result and keeps the client registered on that refusal. Check the next cycle for `connect=0x0` and test HOME again.
+
 ## Tests
 
-Run Test-Card.ps1 -Check23 -CheckLegacy for local installation and conflict refusal. Test-Ftp.ps1 uses loopback, checks a no-report install, disconnect recovery and address changes. The module build runs the sleep loop with simulated events, then checks both compiled NPDM syscall masks. None of these tests runs on a console.
+Run Test-Card.ps1 -Check23 -CheckLegacy for local installation and conflict refusal. Test-Ftp.ps1 uses loopback, checks a no-report install, disconnect recovery and address changes. The module build simulates both retained and automatically cleared background requests after a disconnect, checks five-cycle log rotation and validates both compiled NPDM syscall masks. None of these tests runs on a console.
 
 To add a new build, compare its Bluetooth main NSO against the supported build, verify the GATT background request path and radio download, and assemble a separate layout and template with independently verified offsets. Extend both build checks and test the emitted instructions before enabling installation. The [23.x companion](https://github.com/ndeadly/MissionControl/commit/71bbe2d4e) alone does not contain the wake logic.
 
