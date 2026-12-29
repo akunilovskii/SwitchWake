@@ -67,7 +67,9 @@ SwitchWake selects the last confirmed GATT client from the current Bluetooth sta
 
 After resume, `sdmc:/config/SwitchWake/sleep.log` records the last cycle. A connect value of 0x0 means the driver accepted the request. A connection entry records a callback for the selected controller. The cycle number resets on reboot. The development build also keeps the four preceding cycles in `sdmc:/config/SwitchWake/sleep-history.log`, newest first. The history survives reboot.
 
-In development builds with `sleep-loop=4`, `cancel-after-close` records the attempt to cancel a background request after the controller disconnects. A result of `0x29e71` here can mean the request was already gone. If the next cycle shows `connect=0x29e71`, the driver refused the new wake request.
+Starting with `sleep-loop=4`, `cancel-after-close` records the attempt to cancel a background request after the controller disconnects. A result of `0x29e71` here can mean the request was already gone. If the next cycle shows `connect=0x29e71`, the driver refused the new wake request.
+
+In development builds with `sleep-loop=5`, the module can retry once after wake if the first link failed to establish (`reason=0x3e`). To test this, leave the controller in BT for six seconds after HOME. The driver reports an accepted retry as `resume-connect=0x0`. Look for a subsequent `connection status=0 result=0x0` to confirm a live link.
 
 During sleep and for about four seconds after resume, MissionControl temporarily routes BLE events to SwitchWake. This can delay or interrupt other BLE activity. Keep your address and SD files private when reporting errors.
 

@@ -55,6 +55,12 @@ The driver's [connect and cancel guards](src/radio/bluetooth-background-20.1.0.s
 
 On Horizon 20.1.0 an 8BitDo Ultimate 2 Wireless woke the console three times in one boot with this build. The first cycle reported a live link followed by local disconnect (`0x16`). The second and third reported only a disconnect (`0x3e`) and no vibration. Both logged `cancel-after-close=0x0`. In all three cycles the driver accepted the first request. The sleep-loop tests replay this sequence.
 
+### Testing the link after wake
+
+With `sleep-loop=5`, a matching disconnect with reason `0x3e` before the first live link can trigger one more connection attempt. The module waits for the full Awake acknowledgement, cancels the original request, allows 250 ms for callbacks, then checks that Bluetooth is on and idle. The retry uses the same public address and client. A new power transition or client loss cancels the scheduled attempt. The four-second cleanup deadline stays fixed.
+
+Check `resume-connect` for the driver result and a subsequent `connection status=0 result=0x0` for a live link. Record the controller LED and vibration separately. A successful wake, an accepted request and a live connection are distinct observations. Test at least two sleeps in one boot with the controller in BT for six seconds after HOME, then switch to the 2.4 GHz receiver for gameplay.
+
 ## Tests
 
 Run Test-Card.ps1 -Check23 -CheckLegacy for local installation and conflict refusal. Test-Ftp.ps1 uses loopback, checks a no-report install, disconnect recovery and address changes. The module build simulates both retained and automatically cleared background requests after a disconnect, checks five-cycle log rotation and validates both compiled NPDM syscall masks. None of these tests runs on a console.

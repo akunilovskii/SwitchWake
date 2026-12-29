@@ -5,10 +5,11 @@
 // The pinned driver's connect and cancel guards share this result.
 // See busy_result in radio/bluetooth-background-20.1.0.s.
 #define GATT_BUSY 0x29e71u
+#define HCI_FAILED_TO_ESTABLISH 0x3eu
 
-static enum { Idle, Opening, Linked, Disconnecting, Disconnected } request;
+static enum { Idle, Opening, Linked, Disconnecting, Disconnected, FailedOpen } request;
 static u32 link_id;
-static u64 cleanup;
+static u64 cleanup, retry_at;
 static bool redirected;
 static char trace[2048];
 static size_t used;
@@ -27,6 +28,7 @@ static void note_client(const char *event, Result rc) {
 static void invalidate_client(const char *event, Result rc) {
     note_client(event, rc);
     client = 0;
+    retry_at = 0;
     request = Idle;
 }
 
@@ -82,7 +84,10 @@ static void handle_ble(void) {
     if (info.client_connection.status == 2) {
         // Losing the physical link does not prove that the background open
         // was retired. Never disconnect the old (potentially reused) ID.
-        request = Disconnected;
+        if (request == Opening && !info.client_connection.result &&
+            info.client_connection.reason == HCI_FAILED_TO_ESTABLISH)
+            request = FailedOpen;
+        else request = Disconnected;
     } else if (!info.client_connection.status && !info.client_connection.result) {
         if (request != Disconnecting) {
             link_id = id;
@@ -91,6 +96,10 @@ static void handle_ble(void) {
     } else if (request == Opening) {
         request = Idle;
     }
+}
+
+static bool link_closed(void) {
+    return request == Disconnected || request == FailedOpen;
 }
 
 static Result release_request(void) {
@@ -102,12 +111,24 @@ static Result release_request(void) {
         return rc;
     }
     Result rc = btdrvCancelConnectGattServer(client, peer, false);
-    record("%s=0x%x\n", request == Disconnected ? "cancel-after-close" : "cancel", (unsigned)rc);
+    record("%s=0x%x\n", link_closed() ? "cancel-after-close" : "cancel", (unsigned)rc);
     // Cancel is only allowed while connecting. If the close already cleared
     // the request, a refusal here is not a lost GATT registration.
-    if (request == Disconnected && rc == GATT_BUSY) rc = 0;
+    if (link_closed() && rc == GATT_BUSY) rc = 0;
     if (R_SUCCEEDED(rc)) request = Idle;
     return rc;
+}
+
+static void retry_link(void) {
+    retry_at = 0;
+    if (!client || !redirected || request != Idle || now() + SECOND >= cleanup) return;
+    if (!idle_radio(false) || (radio_state != BtmState_Working && radio_state != BtmState_Initialized)) {
+        record("resume-skip state=%u links=%u rc=0x%x\n", radio_state, radio_links, (unsigned)radio_result);
+        return;
+    }
+    Result rc = btdrvConnectGattServer(client, peer, false, 0);
+    record("resume-connect=0x%x\n", (unsigned)rc);
+    if (R_SUCCEEDED(rc)) request = Opening;
 }
 
 static void run(void) {
@@ -117,14 +138,14 @@ static void run(void) {
     Result last = 0;
     unsigned connects = 0;
     bool attempted = false, skipped = false;
-    bool prepared = false, retried_cancel = false;
+    bool prepared = false, retried_cancel = false, retried_link = false;
     PscPmState previous = PscPmState_Awake;
     const char *failure_stage = "arm-error";
     for (;;) {
         int index;
         u64 time = now();
         if (cleanup && time >= cleanup) {
-            cleanup = 0;
+            cleanup = retry_at = 0;
             if (request == Disconnecting) request = Idle;
             bool closing = request != Idle && client;
             Result rc = release_request();
@@ -158,7 +179,21 @@ static void run(void) {
                    R_FAILED(last) ? failure_stage : "awake", R_FAILED(rc) ? rc : last);
             continue;
         }
-        Result rc = waitMulti(&index, cleanup ? cleanup - time : UINT64_MAX,
+        // The radio may wake the console before either side receives data.
+        // After the Awake acknowledgement, make one attempt within the
+        // existing cleanup window, leaving time for the old cancel callback.
+        if (previous == PscPmState_Awake && request == FailedOpen && !retried_link &&
+            client && redirected && time + 2 * SECOND < cleanup) {
+            retried_link = true;
+            if (R_SUCCEEDED(release_request())) retry_at = now() + SECOND / 4;
+            continue;
+        }
+        if (retry_at && time >= retry_at) {
+            retry_link();
+            continue;
+        }
+        u64 deadline = retry_at && retry_at < cleanup ? retry_at : cleanup;
+        Result rc = waitMulti(&index, deadline ? deadline - time : UINT64_MAX,
                               waiterForEvent(&power.event), waiterForEvent(&ble));
         if (R_VALUE(rc) == KERNELRESULT(TimedOut)) continue;
         if (R_FAILED(rc)) break;
@@ -166,11 +201,13 @@ static void run(void) {
         PscPmState state;
         u32 flags;
         if (R_FAILED(pscPmModuleGetRequest(&power, &state, &flags))) break;
+        retry_at = 0;
         // No SD I/O or waits for BLE callbacks while PSC is waiting on us.
         if (previous == PscPmState_Awake && state != PscPmState_Awake) {
             used = 0;
             record("cycle=%u client=%u\n", ++cycle, (unsigned)client);
             retried_cancel = false;
+            retried_link = false;
             prepared = false;
             skipped = false;
             last = 0;
@@ -186,12 +223,12 @@ static void run(void) {
             skipped = prepared && !prepare();
         } else if (state == PscPmState_ReadySleep ||
                    (state == PscPmState_ReadySleepCritical && attempted &&
-                    (request == Idle || request == Disconnected))) {
+                    (request == Idle || link_closed()))) {
             cleanup = 0;
             // An intermediate resume can go back to sleep before full
             // wake cleanup runs. Retire only our own disconnected open.
             if (request == Disconnecting) request = Idle;
-            if (request == Disconnected) release_request();
+            if (link_closed()) release_request();
             attempted = request != Idle;
             if (!prepared && client && request == Idle) {
                 prepared = true;

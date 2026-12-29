@@ -111,6 +111,7 @@ bool readManaged(Files& files) {
 bool knownModule(const Bytes& bytes) {
     static constexpr const char* versions[] = {
         ModuleHash,
+        "732b2c75835332fbb716c665159d9c07a54c25d75afb29e73a9cd678f0c970f6",
         "d77fcd12d5ea4c3e9365c7ac5308f571b8436ec47198657cad14eb0d8a605243",
         "cc05b4b2e43741b184e60cf3e6476fe6ac601a6045cd5689659c73d8f61f3949",
         "e4051a491069bc2778463fb059628307b4ffb834ec93aeb1de369a73a05cf711",

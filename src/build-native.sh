@@ -8,7 +8,7 @@ cc="$DEVKITPRO/devkitA64/bin/aarch64-none-elf"
 bash /src/build-module.sh | base64 -d > boot.nsp
 cmp boot.nsp module.nsp
 bash /src/radio/assemble.sh | base64 -d > wake.template
-echo '732b2c75835332fbb716c665159d9c07a54c25d75afb29e73a9cd678f0c970f6  module.nsp' | sha256sum -c - >&2
+echo '0bdc5cd52f99cea3a2e6788e6249e5d024c8e7356185e4b534ba2b921306fb9f  module.nsp' | sha256sum -c - >&2
 echo '11da1891ec74c021895d26d3845e7f7f2402dd0c355a0305d682859cabc342f6  wake.template' | sha256sum -c - >&2
 common=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
 g++ "${common[@]}" -DWAKE_TEST -no-pie -fsanitize=address,undefined -g -O0 \

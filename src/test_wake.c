@@ -30,7 +30,7 @@ static char op;
 static Result failure, cancel_failure;
 // Model the driver separately from the module. A physical disconnect can
 // leave an accepted background open in the driver's connecting state.
-static bool driver_open;
+static bool driver_open, busy_on_resume, reject_retry;
 static unsigned accepted, busy_rejections;
 
 static u64 now(void) { return ticks; }
@@ -49,7 +49,7 @@ static Result btmsysInitialize(void) { return 0; }
 static Result btmsysGetRadioOnOff(bool *on) { *on = radio_on; return 0; }
 static Result btmBleGetConnectionState(BtdrvBleConnectionInfo *info, u8 count, u8 *used) {
     assert(info && count == 4);
-    *used = op == 'B' || attempts == 2;
+    *used = op == 'B' || attempts == 2 || (busy_on_resume && op == 'D');
     return 0;
 }
 static Result btdrvInitialize(void) { ++driver_calls; return 0; }
@@ -71,8 +71,19 @@ static void report(const char *stage, Result rc) { (void)rc; status = stage; }
 static Result advance(int *index, u64 timeout) {
     op = *script++;
     assert(op);
-    if (op == 'T' || op == 'D') {
-        assert(timeout == (op == 'T' ? 4 * SECOND : SECOND / 4));
+    if (op == 'G') {
+        // Deliver 0x3e late, with only one second left for cleanup.
+        assert(timeout == 4 * SECOND);
+        ticks += 3 * SECOND;
+        op = 'F';
+    } else if (op == 'O') {
+        assert(timeout == SECOND);
+        ticks += timeout;
+        return 99;
+    }
+    if (op == 'T' || op == 'D' || op == 'H') {
+        // H is the remainder of the four-second window after a retry.
+        assert(timeout == (op == 'T' ? 4 * SECOND : op == 'H' ? 15 * SECOND / 4 : SECOND / 4));
         ticks += timeout;
         return 99;
     }
@@ -114,6 +125,7 @@ static Result btdrvConnectGattServer(int id, uint64_t address, bool direct, int 
     assert(id == 7 && address == peer && !direct && !aruid);
     ++opens;
     if (failure) return failure;
+    if (reject_retry && op == 'D') return 0x29e71;
     if (driver_open) {
         ++busy_rejections;
         return 0x29e71;
@@ -176,7 +188,7 @@ static void simulate(const char *events, Result rc) {
     accepted = busy_rejections = 0;
     cycle = 0;
     saved[0] = 0;
-    cleanup = ticks = 0;
+    cleanup = retry_at = ticks = 0;
     status = "";
     script = events;
     failure = rc;
@@ -191,11 +203,10 @@ static void replay_sleep_history(void) {
     char events[128] = "";
     for (unsigned i = 0; i < sizeof(phases) / sizeof(phases[0]); ++i) {
         for (unsigned j = 0; j < phases[i]; ++j) strcat(events, "ISKW");
-        if (i == 0) strcat(events, "F");
-        strcat(events, "IATD");
+        strcat(events, i == 0 ? "FIADHD" : "IATD");
     }
     simulate(strcat(events, "Q"), 0);
-    assert(accepted == 5 && !busy_rejections && cancels == 5 && !closes && !driver_open);
+    assert(accepted == 6 && !busy_rejections && cancels == 6 && !closes && !driver_open);
     assert(strstr(saved, "cycle=5 client=7") && !strcmp(status, "awake"));
 }
 
@@ -266,24 +277,47 @@ int main(void) {
     assert(request == Idle && !strcmp(status, "arm-error"));
     // The console went through an intermediate resume and reported only
     // Disconnected (F), without a preceding Connected notification.
-    simulate("ISKWISKWFIATDQ", 0);
-    assert(cancels == 1 && !driver_open);
+    simulate("ISKWISKWFIADHDQ", 0);
+    assert(cancels == 2 && !driver_open && strstr(saved, "resume-connect=0x0"));
     assert(strstr(saved, "reason=0x3e") && strstr(saved, "cancel-after-close=0x0"));
     replay_sleep_history();
     // V closes the driver request as well. Its cancel refusal must not
     // invalidate the confirmed client or hide later connect failures.
     simulate("SCVATDQ", 0);
     assert(cancels == 1 && !closes && client == 7 && strstr(saved, "cancel-after-close=0x29e71"));
-    simulate("SVATDSFATDQ", 0);
-    assert(accepted == 2 && client == 7 && !busy_rejections);
+    simulate("SVATDSFADHDQ", 0);
+    assert(accepted == 3 && client == 7 && !busy_rejections);
     simulate("SCFATDQ", 0);
     assert(cancels == 1 && !closes && !driver_open);
     simulate("SCATVDDQ", 0);
     assert(cancels == 1 && closes == 1 && !driver_open && strstr(saved, "reason=0x16"));
-    // Hardware sequence: local disconnect, failed link establishment, rearm.
-    simulate("ISKWISKWCIATVDD" "ISKWFIATD" "ISKWISKWFIATD" "Q", 0);
-    assert(accepted == 3 && !busy_rejections && closes == 1 && cancels == 3);
+    // First awake link succeeds, then two 0x3e events. Model both possible
+    // outcomes of the extra attempt: a live link and another failure.
+    simulate("ISKWISKWCIATVDD" "ISKWFIADCHVDD" "ISKWISKWFIADFHD" "Q", 0);
+    assert(accepted == 5 && !busy_rejections && closes == 2 && cancels == 5);
     assert(strstr(saved, "cycle=3 client=7") && strstr(saved, "cancel-after-close=0x0"));
+    assert(ticks == 4 * 3 * SECOND + 5 * SECOND / 4);
+    simulate("SAFDCHVDDQ", 0);
+    assert(accepted == 2 && closes == 1 && strstr(saved, "connection status=0"));
+    simulate("SAGODQ", 0);
+    assert(accepted == 1 && cancels == 1 && !strstr(saved, "resume-connect"));
+    simulate("SJFATDQ", 0);
+    assert(accepted == 1 && cancels == 1 && !strstr(saved, "resume-connect"));
+    simulate("SFANTQ", 0);
+    assert(accepted == 1 && !client && !retry_at);
+    simulate("SFASATDQ", 0);
+    assert(accepted == 2 && !busy_rejections && !retry_at);
+    busy_on_resume = true;
+    simulate("SFADHQ", 0);
+    assert(accepted == 1 && !driver_open && strstr(saved, "resume-skip"));
+    busy_on_resume = false;
+    reject_retry = true;
+    simulate("SFADHQ", 0);
+    assert(client && !driver_open && strstr(saved, "resume-connect=0x29e71"));
+    simulate("SFADHSATDQ", 0);
+    assert(accepted == 2 && !driver_open && !strcmp(status, "awake"));
+    reject_retry = false;
+    puts("One-shot link retry, busy radio, interrupted resume and original deadline passed.");
     // Mismatched link ID (J), client (Y) and peer (P) cannot retire our link.
     simulate("SCJYPATDQ", 0);
     assert(closes == 1 && !cancels && !strstr(saved, "cancel-after-close"));
