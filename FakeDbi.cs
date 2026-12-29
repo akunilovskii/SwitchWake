@@ -52,7 +52,7 @@ public sealed class FakeDbi : IDisposable
                 case "USER": output.WriteLine("331 password"); break;
                 case "PASS": output.WriteLine("230 ok"); break;
                 case "TYPE": output.WriteLine("200 ok"); break;
-                case "CWD": cwd = path == "" ? "" : path + "/"; output.WriteLine("250 ok"); break;
+                case "CWD": cwd = path == "" ? "" : path + "/"; output.WriteLine(path == "" ? "200 Command okay." : "250 ok"); break;
                 case "MKD": dirs.Add(path); output.WriteLine("257 ok"); break;
                 case "PASV":
                     passive.Start();
@@ -81,6 +81,7 @@ public sealed class FakeDbi : IDisposable
                         {
                             var names = dirs.Concat(Files.Keys).Where(n => n.StartsWith(cwd))
                                 .Select(n => n.Substring(cwd.Length).Split('/')[0]).Distinct();
+                            if (cwd == "" && path != "./") names = new[] { "sdmc:", "install:" };
                             var bytes = parts[0] == "NLST" ? Encoding.UTF8.GetBytes(string.Join("\r\n", names)) : Files[path];
                             data.GetStream().Write(bytes, 0, bytes.Length);
                         }

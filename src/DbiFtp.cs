@@ -132,9 +132,11 @@ internal sealed class DbiFtp : IDisposable
     {
         HashSet<string> entries;
         if (listings.TryGetValue(dir, out entries)) return entries;
-        Command("CWD /" + dir, 250);
+        // DBI also returns a generic 200 for a successful CWD.
+        Command("CWD /" + dir, 250, 200);
         Command("TYPE A", 200);
-        var names = Encoding.UTF8.GetString(Transfer("NLST", null));
+        // DBI exposes virtual volumes at "/" but lists the SD root at "./".
+        var names = Encoding.UTF8.GetString(Transfer(dir == "" ? "NLST ./" : "NLST", null));
         Command("TYPE I", 200);
         entries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in names.Split(new[] {'\r','\n'}, StringSplitOptions.RemoveEmptyEntries))
