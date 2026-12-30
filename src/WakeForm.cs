@@ -119,7 +119,7 @@ public sealed class WakeForm : Form
 
     public WakeForm()
     {
-        Text = "SwitchWake 0.4.10";
+        Text = "SwitchWake 0.4.11";
         Font = new Font("Segoe UI", 11);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.White;

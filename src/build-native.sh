@@ -27,6 +27,6 @@ done
     /src/native/{model,storage,radio,ui,draw,main}.cpp module.nsp.o wake.template.o \
     -Wl,--gc-sections -L"$ports/lib" -L"$lib/lib" -Wl,--start-group \
     -lfreetype -lharfbuzz -lbz2 -lpng -lz -lnx -Wl,--end-group -o setup.elf
-"$tool/nacptool" --create "SwitchWake" "SwitchWake" "0.5.1" setup.nacp
+"$tool/nacptool" --create "SwitchWake" "SwitchWake" "0.5.2" setup.nacp
 "$tool/elf2nro" setup.elf SwitchWake.nro --nacp=setup.nacp --icon=/icon.jpg
 base64 -w0 SwitchWake.nro

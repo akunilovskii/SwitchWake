@@ -1,6 +1,6 @@
 param([switch]$Versioned)
 $ErrorActionPreference = 'Stop'
-$app = if ($Versioned) { 'SwitchWake-0.4.10.exe' } else { 'SwitchWake.exe' }
+$app = if ($Versioned) { 'SwitchWake-0.4.11.exe' } else { 'SwitchWake.exe' }
 [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "build\$app"))) | Out-Null
 Add-Type -Path (Join-Path $PSScriptRoot 'FakeDbi.cs')
 # Exercise the compiled finder on loopback only, without touching any LAN devices.
